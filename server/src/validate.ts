@@ -1,0 +1,82 @@
+import type { LatLon, Meta, Notice, Position, Route, Status, Waypoint } from "./types";
+
+export class BadRequest extends Error {}
+
+const isNum = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
+const optNum = (v: unknown, min: number, max: number) =>
+  isNum(v) && v >= min && v <= max ? v : undefined;
+const isIso = (v: unknown) => typeof v === "string" && !Number.isNaN(Date.parse(v));
+
+export const ID_RE = /^[a-z0-9][a-z0-9-]{0,39}$/;
+
+export function latLon(v: any, what = "punto"): LatLon {
+  if (!v || !isNum(v.lat) || !isNum(v.lon) || Math.abs(v.lat) > 90 || Math.abs(v.lon) > 180)
+    throw new BadRequest(`${what}: lat/lon no válidos`);
+  return { lat: v.lat, lon: v.lon };
+}
+
+export function position(v: any): Position {
+  const p = latLon(v, "posición");
+  if (!isNum(v.ts) || v.ts < 1.6e12 || v.ts > Date.now() + 60_000)
+    throw new BadRequest("posición: ts no válido (milisegundos)");
+  return {
+    ...p,
+    ts: Math.round(v.ts),
+    acc: optNum(v.acc, 0, 10_000),
+    speed: optNum(v.speed, 0, 100),
+    heading: optNum(v.heading, 0, 360),
+    battery: optNum(v.battery, 0, 100),
+  };
+}
+
+export function positions(body: any): Position[] {
+  const arr = Array.isArray(body) ? body : Array.isArray(body?.positions) ? body.positions : [body];
+  if (arr.length === 0 || arr.length > 2000) throw new BadRequest("entre 1 y 2000 posiciones");
+  return arr.map(position);
+}
+
+export function route(v: any): Route {
+  if (!v || !Array.isArray(v.path) || v.path.length < 2 || v.path.length > 20_000)
+    throw new BadRequest("path: se necesitan entre 2 y 20000 puntos");
+  const path = v.path.map((p: any, i: number) => latLon(p, `path[${i}]`));
+  const wpsIn = Array.isArray(v.waypoints) ? v.waypoints : [];
+  if (wpsIn.length > 200) throw new BadRequest("demasiados puntos destacados");
+  const waypoints: Waypoint[] = wpsIn.map((w: any, i: number) => {
+    const ll = latLon(w, `waypoints[${i}]`);
+    if (typeof w.name !== "string" || !w.name.trim()) throw new BadRequest(`waypoints[${i}]: falta name`);
+    if (w.scheduled !== undefined && !isIso(w.scheduled))
+      throw new BadRequest(`waypoints[${i}]: scheduled debe ser fecha ISO`);
+    return {
+      ...ll,
+      id: typeof w.id === "string" && w.id ? w.id.slice(0, 40) : `wp${i + 1}`,
+      name: w.name.trim().slice(0, 120),
+      scheduled: w.scheduled,
+    };
+  });
+  return { path, waypoints };
+}
+
+const STATUSES: Status[] = ["scheduled", "live", "paused", "finished", "cancelled"];
+
+export function meta(v: any, prev: Meta): Meta {
+  const out = { ...prev };
+  if (v?.name !== undefined) {
+    if (typeof v.name !== "string" || !v.name.trim()) throw new BadRequest("name no válido");
+    out.name = v.name.trim().slice(0, 120);
+  }
+  if (v?.startsAt !== undefined) {
+    if (v.startsAt !== null && !isIso(v.startsAt)) throw new BadRequest("startsAt debe ser fecha ISO");
+    out.startsAt = v.startsAt ?? undefined;
+  }
+  if (v?.status !== undefined) {
+    if (!STATUSES.includes(v.status)) throw new BadRequest(`status: ${STATUSES.join(", ")}`);
+    out.status = v.status;
+  }
+  return out;
+}
+
+export function notice(v: any): Omit<Notice, "id" | "createdAt"> {
+  if (typeof v?.text !== "string" || !v.text.trim() || v.text.length > 500)
+    throw new BadRequest("text: entre 1 y 500 caracteres");
+  return { text: v.text.trim(), level: v.level === "warning" ? "warning" : "info" };
+}
