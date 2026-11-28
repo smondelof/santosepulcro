@@ -1,0 +1,19 @@
+name = "santosepulcro-tracker"
+main = "src/index.ts"
+compatibility_date = "2025-11-01"
+
+[[durable_objects.bindings]]
+name = "PROCESSION"
+class_name = "Procession"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Procession"]
+
+[vars]
+# Orígenes permitidos para CORS, separados por comas ("*" = cualquiera).
+ALLOWED_ORIGINS = "*"
+
+# Secretos (no van aquí):
+#   wrangler secret put EMITTER_TOKEN   -> clave del móvil emisor
+#   wrangler secret put ADMIN_TOKEN     -> clave del panel de administración
