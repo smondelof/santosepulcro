@@ -8,6 +8,8 @@ export interface Env {
   EMITTER_TOKEN: string;
   ADMIN_TOKEN: string;
   ALLOWED_ORIGINS: string;
+  BASE_PATH?: string;
+  ASSETS: Fetcher;
 }
 
 const STALE_MS = 2 * 60_000; // sin datos del emisor durante 2 min => "señal perdida"

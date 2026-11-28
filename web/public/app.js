@@ -1,0 +1,314 @@
+'use strict';
+// Web pública: muestra en directo por dónde va la procesión.
+(() => {
+  const API = new URL('api/', document.baseURI).href;
+  const TZ = 'Europe/Madrid';
+  const $ = (id) => document.getElementById(id);
+  const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const hhmm = (ms) => new Date(ms).toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit', timeZone: TZ });
+  const fmtDist = (m) => (m < 1000 ? `${Math.round(m / 10) * 10} m` : `${(m / 1000).toFixed(1).replace('.', ',')} km`);
+  const fmtMin = (ms) => {
+    const m = Math.round(Math.abs(ms) / 60000);
+    return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, '0')} min`;
+  };
+
+  // ---------- geometría (igual que en el servidor) ----------
+  const R = 6371008.8, rad = (d) => (d * Math.PI) / 180;
+  function dist(a, b) {
+    const h = Math.sin(rad(b.lat - a.lat) / 2) ** 2 + Math.cos(rad(a.lat)) * Math.cos(rad(b.lat)) * Math.sin(rad(b.lon - a.lon) / 2) ** 2;
+    return 2 * R * Math.asin(Math.min(1, Math.sqrt(h)));
+  }
+  function cumulative(path) {
+    const c = [0];
+    for (let i = 1; i < path.length; i++) c.push(c[i - 1] + dist(path[i - 1], path[i]));
+    return c;
+  }
+  function project(p, path, cum) {
+    const kx = R * Math.cos(rad(p.lat)) * (Math.PI / 180), ky = R * (Math.PI / 180);
+    let best = { along: 0, offset: Infinity, lat: path[0].lat, lon: path[0].lon };
+    for (let i = 0; i < path.length - 1; i++) {
+      const a = path[i], b = path[i + 1];
+      const ax = (a.lon - p.lon) * kx, ay = (a.lat - p.lat) * ky, dx = (b.lon - a.lon) * kx, dy = (b.lat - a.lat) * ky;
+      const l2 = dx * dx + dy * dy;
+      const t = l2 ? Math.max(0, Math.min(1, -(ax * dx + ay * dy) / l2)) : 0;
+      const off = Math.hypot(ax + t * dx, ay + t * dy);
+      if (off < best.offset) best = { along: cum[i] + t * (cum[i + 1] - cum[i]), offset: off, lat: a.lat + t * (b.lat - a.lat), lon: a.lon + t * (b.lon - a.lon) };
+    }
+    return best;
+  }
+  /** Trozo del trazado entre 0 y `along` metros. */
+  function slice(path, cum, along) {
+    const out = [path[0]];
+    for (let i = 1; i < path.length; i++) {
+      if (cum[i] <= along) { out.push(path[i]); continue; }
+      const t = (along - cum[i - 1]) / (cum[i] - cum[i - 1] || 1);
+      out.push({ lat: path[i - 1].lat + t * (path[i].lat - path[i - 1].lat), lon: path[i - 1].lon + t * (path[i].lon - path[i - 1].lon) });
+      break;
+    }
+    return out;
+  }
+
+  // ---------- estado ----------
+  let pid = new URLSearchParams(location.search).get('p');
+  let state = null, route = null, cum = null, me = null, follow = true;
+  let ws = null, wsRetry = 0, pollTimer = null;
+
+  // ---------- mapa ----------
+  const map = L.map('map', { zoomControl: false, attributionControl: true }).setView([42.0096, -4.5288], 15);
+  L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', {
+    maxZoom: 19, subdomains: 'abcd',
+    attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> &copy; <a href="https://carto.com/attributions">CARTO</a>',
+  }).addTo(map);
+  const routeLine = L.polyline([], { color: '#6b5a5e', weight: 6, opacity: 0.55 }).addTo(map);
+  const doneLine = L.polyline([], { color: '#a3222a', weight: 6, opacity: 0.9 }).addTo(map);
+  const wpLayer = L.layerGroup().addTo(map);
+  const pasoIcon = (lost) => L.divIcon({ className: '', html: `<div class="paso${lost ? ' lost' : ''}"></div>`, iconSize: [26, 26], iconAnchor: [13, 13] });
+  let pasoMarker = null, meMarker = null, meLine = null;
+  map.on('dragstart', () => setFollow(false));
+
+  /** Encuadra dejando libre la cabecera y la hoja inferior. */
+  function fit(bounds) {
+    const wide = innerWidth >= 820;
+    const sheet = wide ? 0 : $('sheet').offsetHeight;
+    map.fitBounds(bounds, { paddingTopLeft: [24, 90], paddingBottomRight: [wide ? 420 : 24, sheet + 24], maxZoom: 17 });
+  }
+
+  function setFollow(v) {
+    follow = v;
+    $('btn-follow').classList.toggle('on', v);
+    if (v && state?.position) map.panTo([state.position.lat, state.position.lon]);
+  }
+  $('btn-follow').onclick = () => setFollow(true);
+
+  // ---------- datos ----------
+  async function getJSON(path) {
+    const r = await fetch(API + path, { cache: 'no-store' });
+    if (!r.ok) throw new Error(`${r.status}`);
+    return r.json();
+  }
+
+  async function loadIndex() {
+    try {
+      const idx = await getJSON('processions');
+      if (!pid) pid = idx.active || idx.list[0]?.id || null;
+      const sel = $('psel');
+      if (idx.list.length > 1) {
+        sel.innerHTML = idx.list.map((p) => `<option value="${esc(p.id)}"${p.id === pid ? ' selected' : ''}>${esc(p.name)}</option>`).join('');
+        sel.hidden = false;
+        sel.onchange = () => switchTo(sel.value);
+      }
+    } catch { /* sin conexión: se usa lo que haya en la URL */ }
+  }
+
+  async function loadRoute() {
+    route = await getJSON(`p/${pid}/route`);
+    cum = route.path.length > 1 ? cumulative(route.path) : null;
+    const ll = route.path.map((p) => [p.lat, p.lon]);
+    routeLine.setLatLngs(ll);
+    if (ll.length > 1 && !state?.position) fit(routeLine.getBounds());
+  }
+
+  async function switchTo(id) {
+    pid = id;
+    history.replaceState(null, '', `?p=${encodeURIComponent(id)}`);
+    state = null; follow = true;
+    closeWS();
+    await start();
+  }
+
+  // ---------- tiempo real ----------
+  function connectWS() {
+    closeWS();
+    const url = new URL(`p/${pid}/ws`, API);
+    url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:';
+    ws = new WebSocket(url);
+    ws.onopen = () => { wsRetry = 0; stopPolling(); };
+    ws.onmessage = (e) => {
+      const m = JSON.parse(e.data);
+      if (m.type === 'state') render(m.state);
+      else if (m.type === 'route') loadRoute().then(() => state && render(state));
+    };
+    ws.onclose = () => {
+      ws = null;
+      startPolling();
+      const wait = Math.min(30000, 1000 * 2 ** wsRetry++);
+      setTimeout(() => { if (!ws && document.visibilityState === 'visible') connectWS(); }, wait);
+    };
+  }
+  function closeWS() { if (ws) { ws.onclose = null; ws.close(); ws = null; } }
+  function startPolling() {
+    if (pollTimer) return;
+    pollTimer = setInterval(() => getJSON(`p/${pid}/state`).then(render).catch(() => {}), 15000);
+  }
+  function stopPolling() { clearInterval(pollTimer); pollTimer = null; }
+  // Mantiene viva la conexión a través de proxies móviles.
+  setInterval(() => ws?.readyState === 1 && ws.send('ping'), 25000);
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState !== 'visible' || !pid) return;
+    getJSON(`p/${pid}/state`).then(render).catch(() => {});
+    if (!ws) connectWS();
+  });
+
+  // ---------- pintado ----------
+  const STATUS = { scheduled: 'Programada', live: 'En directo', paused: 'Detenida', finished: 'Finalizada', cancelled: 'Suspendida' };
+
+  function render(s) {
+    state = s;
+    document.title = `${s.meta.name} · En directo`;
+    $('pname').textContent = s.meta.name;
+    const live = s.meta.status === 'live';
+    const lost = live && s.stale;
+    const chip = $('status');
+    chip.textContent = lost ? 'Sin señal' : STATUS[s.meta.status] || s.meta.status;
+    chip.className = `chip${lost ? ' lost' : live ? ' live' : ''}`;
+
+    // Solo el aviso más reciente; al tocarlo se oculta hasta que llegue otro nuevo.
+    const n = s.notices[0];
+    let seen = null;
+    try { seen = localStorage.getItem('ss-notice'); } catch {}
+    $('notices').innerHTML = n && n.id !== seen ? `<div class="notice ${n.level}" role="button" title="Toca para ocultar">${esc(n.text)}</div>` : '';
+    const el = $('notices').firstChild;
+    if (el) el.onclick = () => { try { localStorage.setItem('ss-notice', n.id); } catch {} el.remove(); };
+
+    const pr = s.progress;
+    // Posición del paso
+    if (s.position && s.meta.status !== 'scheduled') {
+      const ll = [s.position.lat, s.position.lon];
+      if (!pasoMarker) pasoMarker = L.marker(ll, { icon: pasoIcon(lost), zIndexOffset: 1000, title: 'Paso' }).addTo(map);
+      else { pasoMarker.setLatLng(ll); pasoMarker.setIcon(pasoIcon(lost)); }
+      if (follow) map.panTo(ll, { animate: true });
+    } else if (pasoMarker) { map.removeLayer(pasoMarker); pasoMarker = null; }
+
+    doneLine.setLatLngs(route && cum && pr && s.position ? slice(route.path, cum, pr.along).map((p) => [p.lat, p.lon]) : []);
+
+    // Puntos destacados
+    wpLayer.clearLayers();
+    const wps = pr?.waypoints || (route?.waypoints || []).map((w) => ({ ...w, eta: w.scheduled ? Date.parse(w.scheduled) : null, scheduled: w.scheduled ? Date.parse(w.scheduled) : null, passed: false }));
+    const nextIdx = wps.findIndex((w) => !w.passed);
+    wps.forEach((w) => {
+      L.marker([w.lat, w.lon], { icon: L.divIcon({ className: '', html: `<div class="wpm${w.passed ? ' passed' : ''}"></div>`, iconSize: [12, 12], iconAnchor: [6, 6] }) })
+        .bindTooltip(`${esc(w.name)}${w.eta && !w.passed ? ` · ${hhmm(w.eta)}` : ''}`, { direction: 'top', offset: [0, -6] })
+        .addTo(wpLayer);
+    });
+
+    $('wps').innerHTML = wps.length
+      ? wps.map((w, i) => {
+          const cls = w.passed ? 'passed' : i === nextIdx && s.position ? 'next' : '';
+          const t = w.passed ? '<small>ya ha pasado</small>' : w.eta ? `${hhmm(w.eta)}${w.scheduled && Math.abs(w.eta - w.scheduled) >= 120000 ? `<small>prevista ${hhmm(w.scheduled)}</small>` : ''}` : '';
+          return `<li class="${cls}"><span class="dot"></span><span class="name">${esc(w.name)}</span><span class="t">${t}</span></li>`;
+        }).join('')
+      : '<li class="empty">Recorrido pendiente de publicar.</li>';
+
+    // Resumen
+    let html;
+    if (s.meta.status === 'scheduled') {
+      html = `<span class="label">Próxima salida</span><span class="big">${s.meta.startsAt ? new Date(s.meta.startsAt).toLocaleString('es-ES', { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit', timeZone: TZ }) : 'Fecha por confirmar'}</span>`;
+    } else if (s.meta.status === 'finished') {
+      html = '<span class="label">Procesión</span><span class="big">Ha finalizado el recorrido</span>';
+    } else if (s.meta.status === 'cancelled') {
+      html = '<span class="label">Procesión</span><span class="big">Suspendida</span>';
+    } else if (!s.position) {
+      html = '<span class="label">En directo</span><span class="big">Esperando la señal del paso…</span>';
+    } else {
+      const nx = wps[nextIdx];
+      const parts = [];
+      if (pr?.delayMs != null && Math.abs(pr.delayMs) >= 120000) parts.push(pr.delayMs > 0 ? `<b>${fmtMin(pr.delayMs)}</b> de retraso` : `<b>${fmtMin(pr.delayMs)}</b> adelantada`);
+      else if (pr?.delayMs != null) parts.push('<b>En hora</b>');
+      if (lost) parts.push(`última señal a las ${hhmm(s.position.ts)}`);
+      html = nx
+        ? `<span class="label">Próximo punto</span><span class="big">${esc(nx.name)}${nx.eta ? ` · ${hhmm(nx.eta)}` : ''}</span>`
+        : '<span class="label">En directo</span><span class="big">Llegando al final del recorrido</span>';
+      if (parts.length) html += `<span class="meta">${parts.join(' · ')}</span>`;
+      if (pr?.total) html += `<div class="bar" title="Recorrido completado"><i style="width:${Math.min(100, (pr.along / pr.total) * 100).toFixed(1)}%"></i></div>`;
+    }
+    $('now').innerHTML = html;
+    if (me) renderMine();
+  }
+
+  // ---------- ¿cuándo pasa cerca de mí? ----------
+  /** Hora estimada en un punto `along` interpolando las horas de los puntos destacados. */
+  function etaAt(along) {
+    const pr = state?.progress;
+    if (!pr) return null;
+    if (state.position && along <= pr.along) return { passed: true };
+    const pts = pr.waypoints.filter((w) => w.eta && !w.passed).map((w) => ({ a: w.along, t: w.eta }));
+    if (state.position && state.meta.status === 'live') pts.unshift({ a: pr.along, t: state.position.ts });
+    pts.sort((x, y) => x.a - y.a);
+    if (pr.speed > 0.05 && state.position && (pts.length < 2 || along > pts[pts.length - 1].a))
+      return { t: Date.now() + ((along - pr.along) / pr.speed) * 1000 };
+    if (pts.length < 2) return null;
+    let i = 0;
+    while (i < pts.length - 2 && along > pts[i + 1].a) i++;
+    const a = pts[i], b = pts[i + 1];
+    return { t: a.t + ((along - a.a) / (b.a - a.a || 1)) * (b.t - a.t) };
+  }
+
+  function renderMine() {
+    const box = $('mine');
+    if (!route || !cum) { box.hidden = false; box.innerHTML = 'El recorrido aún no está publicado.'; return; }
+    const pj = project(me, route.path, cum);
+    const e = etaAt(pj.along);
+    let txt;
+    if (e?.passed) txt = 'El paso <b>ya ha pasado</b> por el punto del recorrido más cercano a ti.';
+    else if (e?.t) {
+      const mins = (e.t - Date.now()) / 60000;
+      txt = `Pasará por el punto más cercano a ti hacia las <b>${hhmm(e.t)}</b>${mins > 0 && mins < 600 ? ` (en unos ${fmtMin(e.t - Date.now())})` : ''}.`;
+    } else txt = 'Todavía no se puede estimar la hora de paso.';
+    if (pj.offset > 60) txt += ` Ese punto está a ${fmtDist(pj.offset)} de ti.`;
+    box.hidden = false;
+    box.innerHTML = `<button class="x" aria-label="Cerrar">×</button>${txt}`;
+    box.querySelector('.x').onclick = () => { me = null; box.hidden = true; meMarker?.remove(); meLine?.remove(); meMarker = meLine = null; };
+    const ll = [me.lat, me.lon];
+    if (!meMarker) meMarker = L.marker(ll, { icon: L.divIcon({ className: '', html: '<div class="me"></div>', iconSize: [16, 16], iconAnchor: [8, 8] }) }).addTo(map);
+    else meMarker.setLatLng(ll);
+    const seg = [ll, [pj.lat, pj.lon]];
+    if (!meLine) meLine = L.polyline(seg, { color: '#2a7bf6', weight: 3, dashArray: '4 6' }).addTo(map);
+    else meLine.setLatLngs(seg);
+  }
+
+  $('btn-me').onclick = () => {
+    if (!navigator.geolocation) return alertMine('Tu navegador no permite obtener la ubicación.');
+    alertMine('Buscando tu ubicación…');
+    navigator.geolocation.getCurrentPosition(
+      (p) => {
+        me = { lat: p.coords.latitude, lon: p.coords.longitude };
+        renderMine();
+        setFollow(false);
+        fit(L.latLngBounds([[me.lat, me.lon], state?.position ? [state.position.lat, state.position.lon] : [me.lat, me.lon]]));
+        document.body.classList.remove('collapsed');
+      },
+      () => alertMine('No se ha podido obtener tu ubicación. Revisa los permisos del navegador.'),
+      { enableHighAccuracy: true, timeout: 15000, maximumAge: 30000 },
+    );
+  };
+  function alertMine(t) { const b = $('mine'); b.hidden = false; b.textContent = t; }
+
+  // ---------- hoja inferior ----------
+  $('grab').onclick = () => document.body.classList.toggle('collapsed');
+
+  // ---------- instalación ----------
+  let deferred = null;
+  window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); deferred = e; $('btn-install').hidden = false; });
+  $('btn-install').onclick = async () => { if (!deferred) return; deferred.prompt(); await deferred.userChoice; deferred = null; $('btn-install').hidden = true; };
+  const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone;
+  if (/iphone|ipad|ipod/i.test(navigator.userAgent) && !standalone) $('ios-hint').hidden = false;
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+
+  // ---------- arranque ----------
+  async function start() {
+    if (!pid) {
+      $('pname').textContent = 'Sin procesiones activas';
+      $('now').innerHTML = '<span class="big">No hay ninguna procesión publicada todavía.</span>';
+      return;
+    }
+    try {
+      await loadRoute();
+      render(await getJSON(`p/${pid}/state`));
+    } catch {
+      $('now').innerHTML = '<span class="big">Sin conexión. Reintentando…</span>';
+    }
+    connectWS();
+  }
+  setFollow(true);
+  loadIndex().then(start);
+})();

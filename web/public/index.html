@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Santo Sepulcro · En directo</title>
+  <meta name="description" content="Sigue en tiempo real por dónde va la procesión de la Cofradía Penitencial del Santo Sepulcro de Palencia.">
+  <meta name="theme-color" content="#140e10">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="img/icon-192.png">
+  <link rel="apple-touch-icon" href="img/apple-touch-icon.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Santo Sepulcro">
+  <link rel="stylesheet" href="vendor/leaflet/leaflet.css">
+  <link rel="stylesheet" href="app.css">
+</head>
+<body>
+  <header class="top">
+    <img src="img/escudo.png" alt="" class="escudo">
+    <div class="titles">
+      <span class="brand">Cofradía Penitencial del Santo Sepulcro</span>
+      <h1 id="pname">Cargando…</h1>
+    </div>
+    <span id="status" class="chip">…</span>
+  </header>
+
+  <div id="notices" class="notices" aria-live="polite"></div>
+
+  <main id="map" aria-label="Mapa del recorrido"></main>
+
+  <div class="mapbtns">
+    <button id="btn-follow" class="round" title="Centrar en el paso" aria-label="Centrar en el paso">⌖</button>
+    <button id="btn-me" class="round" title="¿Cuándo pasa cerca de mí?" aria-label="¿Cuándo pasa cerca de mí?">📍</button>
+  </div>
+
+  <section id="sheet" class="sheet">
+    <button class="grab" id="grab" aria-label="Mostrar u ocultar el horario"></button>
+    <div id="now" class="now"></div>
+    <div id="mine" class="mine" hidden></div>
+    <div class="list-head">
+      <h2>Recorrido y horario</h2>
+      <select id="psel" aria-label="Elegir procesión" hidden></select>
+    </div>
+    <ol id="wps" class="wps"></ol>
+    <div class="foot">
+      <button id="btn-install" class="install" hidden>Instalar en el móvil</button>
+      <p id="ios-hint" class="hint" hidden>Para instalarla en iPhone: pulsa <b>Compartir</b> y luego <b>Añadir a pantalla de inicio</b>.</p>
+      <p class="hint">Horas aproximadas, calculadas según la marcha real del cortejo.</p>
+    </div>
+  </section>
+
+  <script src="vendor/leaflet/leaflet.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
