@@ -286,9 +286,8 @@
   // ---------- hoja inferior ----------
   $('grab').onclick = () => document.body.classList.toggle('collapsed');
 
-  // ---------- instalación ----------
-  // En el ordenador se muestra un QR de esta misma página para abrirla en el móvil;
-  // en el móvil, el botón de instalar.
+  // ---------- QR para el móvil ----------
+  // En el ordenador se muestra un QR de esta misma página para abrir el mapa en el móvil.
   const isMobile = matchMedia('(pointer: coarse)').matches || /android|iphone|ipad|ipod/i.test(navigator.userAgent);
   if (!isMobile && window.qrcode) {
     const u = new URL(location.href);
@@ -298,11 +297,6 @@
     $('qr-code').innerHTML = q.createSvgTag({ cellSize: 4, margin: 0, scalable: true });
     $('qr-box').hidden = false;
   }
-  let deferred = null;
-  window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); deferred = e; if (isMobile) $('btn-install').hidden = false; });
-  $('btn-install').onclick = async () => { if (!deferred) return; deferred.prompt(); await deferred.userChoice; deferred = null; $('btn-install').hidden = true; };
-  const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone;
-  if (/iphone|ipad|ipod/i.test(navigator.userAgent) && !standalone) $('ios-hint').hidden = false;
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 
   // ---------- arranque ----------
