@@ -289,7 +289,7 @@
   }
   $('poi-close').onclick = () => { $('poi').hidden = true; };
   $('poi').onclick = (e) => { if (e.target.id === 'poi') $('poi').hidden = true; };
-  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') $('poi').hidden = true; });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') { $('poi').hidden = true; $('inst').hidden = true; } });
   $('btn-info').onclick = () => state && showSheet({ title: state.meta.name, text: state.meta.description,
     when: state.meta.startsAt ? `Salida: <b>${new Date(state.meta.startsAt).toLocaleString('es-ES', { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit', timeZone: TZ })}</b>` : '' });
 
@@ -370,6 +370,51 @@
     $('qr-apk-box').hidden = false;
   }
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+
+  // ---------- instalar en el móvil ----------
+  // Al llegar desde el QR se ofrece instalar la web como app. Los navegadores exigen un toque
+  // del usuario: en Android se usa el aviso nativo; en iPhone se explica Compartir → Añadir.
+  const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+  const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  let deferredPrompt = null;
+  const steps = (list) => { $('inst-steps').innerHTML = list.map((t) => `<li>${t}</li>`).join(''); $('inst-steps').hidden = false; };
+  const openInstall = () => { $('inst').hidden = false; };
+  const closeInstall = (remember) => {
+    $('inst').hidden = true;
+    if (remember) try { localStorage.setItem('ss-inst-no', String(Date.now())); } catch {}
+  };
+  if (isMobile && !standalone) {
+    const fromQr = /^qr/.test(new URLSearchParams(location.search).get('src') || '');
+    let dismissed = false;
+    try { dismissed = Date.now() - Number(localStorage.getItem('ss-inst-no') || 0) < 7 * 864e5; } catch {}
+    $('btn-install').hidden = false;
+    $('btn-install').onclick = openInstall;
+    $('inst-close').onclick = () => closeInstall(true);
+    $('inst-later').onclick = () => closeInstall(true);
+    $('inst').onclick = (e) => { if (e.target === $('inst')) closeInstall(true); };
+    if (isIOS) {
+      steps(['Pulsa <b>Compartir</b> <span class="ios-share" aria-hidden="true">⬆︎</span> en la barra del navegador.', 'Elige <b>«Añadir a pantalla de inicio»</b>.', 'Pulsa <b>«Añadir»</b>.']);
+    } else {
+      // Si el navegador no ofrece el aviso nativo, se explica el menú.
+      setTimeout(() => { if (!deferredPrompt) steps(['Abre el menú <b>⋮</b> del navegador.', 'Pulsa <b>«Instalar aplicación»</b> o <b>«Añadir a pantalla de inicio»</b>.']); }, 2500);
+    }
+    window.addEventListener('beforeinstallprompt', (e) => {
+      e.preventDefault();
+      deferredPrompt = e;
+      $('inst-steps').hidden = true;
+      $('inst-go').hidden = false;
+    });
+    $('inst-go').onclick = async () => {
+      if (!deferredPrompt) return;
+      deferredPrompt.prompt();
+      const { outcome } = await deferredPrompt.userChoice.catch(() => ({}));
+      deferredPrompt = null;
+      $('inst-go').hidden = true;
+      closeInstall(outcome !== 'accepted');
+    };
+    window.addEventListener('appinstalled', () => { closeInstall(false); $('btn-install').hidden = true; });
+    if (fromQr || !dismissed) setTimeout(openInstall, 1200);
+  }
 
   // ---------- arranque ----------
   async function start() {

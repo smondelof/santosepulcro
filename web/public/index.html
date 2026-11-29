@@ -22,6 +22,7 @@
       <span class="brand">Cofradía Penitencial del Santo Sepulcro</span>
       <h1 id="pname">Cargando…</h1>
     </div>
+    <button id="btn-install" class="chip inst-chip" hidden>📲 Instalar</button>
     <span id="status" class="chip">…</span>
   </header>
 
@@ -33,6 +34,20 @@
     <span><i class="l-route"></i>Recorrido</span>
     <span><i class="l-plan"></i>Previsto</span>
     <span><i class="l-real"></i>Real</span>
+  </div>
+
+  <div id="inst" class="poi-modal" hidden role="dialog" aria-modal="true" aria-labelledby="inst-title">
+    <div class="poi-card">
+      <button id="inst-close" class="poi-x" aria-label="Cerrar">×</button>
+      <div class="poi-body inst">
+        <img src="img/icon-192.png" class="inst-ico" alt="">
+        <h3 id="inst-title">Instala la app en tu móvil</h3>
+        <p class="poi-text">Tendrás el mapa de la procesión en la pantalla de inicio, como una app más, para abrirlo con un toque.</p>
+        <button id="inst-go" class="inst-go" hidden>Instalar</button>
+        <ol id="inst-steps" class="inst-steps" hidden></ol>
+        <button id="inst-later" class="inst-later">Ahora no</button>
+      </div>
+    </div>
   </div>
 
   <div id="poi" class="poi-modal" hidden role="dialog" aria-modal="true" aria-labelledby="poi-title">

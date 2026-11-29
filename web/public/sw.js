@@ -1,5 +1,5 @@
 // Service worker: guarda la aplicación para que abra al instante y funcione con mala cobertura.
-const CACHE = 'ss-v4';
+const CACHE = 'ss-v5';
 const SHELL = ['./', 'index.html', 'app.css', 'app.js', 'manifest.webmanifest', 'img/escudo.png', 'img/icon-192.png',
   'vendor/leaflet/leaflet.js', 'vendor/leaflet/leaflet.css', 'vendor/qrcode.js'];
 
