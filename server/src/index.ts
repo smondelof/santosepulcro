@@ -28,6 +28,17 @@ export default {
     const cors = corsHeaders(req, env);
     if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: cors });
     try {
+      // Si se publica bajo una subruta de otro dominio (p. ej. /santosepulcro), se quita el prefijo.
+      const base = (env.BASE_PATH ?? "").replace(/\/+$/, "");
+      if (base) {
+        const u = new URL(req.url);
+        if (u.pathname === base) return Response.redirect(`${u.origin}${base}/${u.search}`, 301);
+        if (u.pathname.startsWith(base + "/")) {
+          u.pathname = u.pathname.slice(base.length);
+          req = new Request(u, req);
+        }
+      }
+      if (!new URL(req.url).pathname.startsWith("/api/")) return env.ASSETS.fetch(req);
       const res = await route(req, env);
       // Las respuestas WebSocket (101) no admiten cabeceras extra.
       if (res.status === 101) return res;

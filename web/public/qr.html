@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Código QR · Santo Sepulcro en directo</title>
+  <meta name="robots" content="noindex">
+  <link rel="icon" href="img/icon-192.png">
+  <style>
+    :root { --gold: #b8913f; --red: #8f1d24; --ink: #1d1416; }
+    body { margin: 0; font-family: system-ui, sans-serif; background: #f4efe8; color: var(--ink); }
+    .tools { max-width: 640px; margin: 0 auto; padding: 16px; display: grid; gap: 10px; }
+    .tools label { font-size: 14px; display: grid; gap: 4px; }
+    .tools input, .tools select { font: inherit; padding: 8px; border: 1px solid #cbbfb2; border-radius: 8px; }
+    .tools .row { display: flex; gap: 8px; flex-wrap: wrap; }
+    .tools button { font: inherit; padding: 9px 14px; border: 0; border-radius: 8px; background: var(--red); color: #fff; cursor: pointer; }
+    .tools button.alt { background: #e3d9cc; color: var(--ink); }
+    textarea { width: 100%; min-height: 70px; font: 12px ui-monospace, monospace; }
+    .card { width: 148mm; max-width: calc(100% - 32px); margin: 8px auto 32px; background: #fff; border: 2px solid var(--gold); border-radius: 12px; padding: 24px; text-align: center; box-sizing: border-box; }
+    .card img.e { width: 70px; }
+    .card .b { font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: var(--gold); margin-top: 6px; }
+    .card h1 { font-family: Georgia, serif; font-size: 26px; margin: 6px 0 4px; }
+    .card p { margin: 0 0 14px; }
+    #qr svg, #qr img { width: 100%; max-width: 300px; height: auto; }
+    .card .u { font-size: 13px; color: #6b5d55; word-break: break-all; margin-top: 8px; }
+    @media print { .tools { display: none; } body { background: #fff; } .card { margin-top: 20mm; } }
+  </style>
+</head>
+<body>
+  <div class="tools">
+    <label>Procesión (deja «Activa» para que el QR sirva todos los años)
+      <select id="p"><option value="">Activa en cada momento</option></select>
+    </label>
+    <label>Dirección que abrirá el QR <input id="u" readonly></label>
+    <div class="row">
+      <button onclick="print()">Imprimir</button>
+      <button class="alt" id="dl">Descargar PNG</button>
+    </div>
+    <label>Código para pegar en la web de la Cofradía <textarea id="snip" readonly></textarea></label>
+  </div>
+
+  <div class="card">
+    <img class="e" src="img/escudo.png" alt="">
+    <div class="b">Cofradía Penitencial del Santo Sepulcro</div>
+    <h1>Sigue la procesión en directo</h1>
+    <p>Escanea el código con la cámara del móvil</p>
+    <div id="qr"></div>
+    <div class="u" id="uu"></div>
+  </div>
+
+  <script src="vendor/qrcode.js"></script>
+  <script>
+    const base = new URL('./', location.href).href;
+    const $ = (id) => document.getElementById(id);
+    function draw() {
+      const p = $('p').value;
+      const url = base + (p ? `?p=${encodeURIComponent(p)}` : '') + (p ? '&' : '?') + 'src=qr';
+      $('u').value = url; $('uu').textContent = url.replace(/[?&]src=qr$/, '');
+      const q = qrcode(0, 'M'); q.addData(url); q.make();
+      $('qr').innerHTML = q.createSvgTag({ cellSize: 8, margin: 2, scalable: true });
+      $('snip').value = `<!-- Sube a la web el PNG descargado y enlázalo así: -->\n<a href="${url}" target="_blank" rel="noopener"><img src="qr-santo-sepulcro.png" alt="Sigue la procesión en directo" width="220"></a>`;
+      $('dl').onclick = () => {
+        const c = document.createElement('canvas'), n = q.getModuleCount(), s = 16, m = 4;
+        c.width = c.height = (n + m * 2) * s;
+        const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.fillStyle = '#000';
+        for (let r = 0; r < n; r++) for (let k = 0; k < n; k++) if (q.isDark(r, k)) g.fillRect((k + m) * s, (r + m) * s, s, s);
+        const a = document.createElement('a'); a.download = 'qr-santo-sepulcro.png'; a.href = c.toDataURL('image/png'); a.click();
+      };
+    }
+    fetch('api/processions').then((r) => r.json()).then((d) => {
+      for (const p of d.list) $('p').insertAdjacentHTML('beforeend', `<option value="${p.id}">${p.name.replace(/</g, '&lt;')}</option>`);
+    }).catch(() => {});
+    $('p').onchange = draw;
+    draw();
+  </script>
+</body>
+</html>
