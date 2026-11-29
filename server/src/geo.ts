@@ -1,4 +1,4 @@
-import type { LatLon, Position, Progress, Route, WaypointEta } from "./types";
+import type { LatLon, Position, Progress, Route, WaypointEta } from "./types.ts";
 
 const R = 6371008.8; // radio medio terrestre (m)
 const rad = (d: number) => (d * Math.PI) / 180;

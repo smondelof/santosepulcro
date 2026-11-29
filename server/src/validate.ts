@@ -1,4 +1,4 @@
-import type { LatLon, Meta, Notice, Position, Route, Status, Waypoint } from "./types";
+import type { LatLon, Meta, Notice, Position, Route, Status, Waypoint } from "./types.ts";
 
 export class BadRequest extends Error {}
 

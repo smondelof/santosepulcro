@@ -1,0 +1,9 @@
+{
+  "tasks": {
+    "dev": "deno run --watch --allow-net --allow-read --allow-env --unstable-kv --env-file=.env main.ts",
+    "test": "deno test test/",
+    "check": "deno check main.ts"
+  },
+  "unstable": ["kv"],
+  "compilerOptions": { "strict": true, "noImplicitAny": false }
+}

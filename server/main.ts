@@ -1,0 +1,187 @@
+// Servidor para Deno Deploy: API, tiempo real por WebSocket y la web pública (../web/public).
+import { Store } from "./src/store.ts";
+import * as V from "./src/validate.ts";
+
+/**
+ * API
+ *  Público
+ *   GET  /api/processions               lista y procesión activa
+ *   GET  /api/p/:id/state               estado actual (posición, avance, horarios, avisos)
+ *   GET  /api/p/:id/route               trazado y puntos destacados
+ *   GET  /api/p/:id/track               rastro recorrido [[ts,lat,lon],...]
+ *   GET  /api/p/:id/ws                  WebSocket: mensajes {type:"state"} y {type:"route"}
+ *  Emisor (Authorization: Bearer EMITTER_TOKEN)
+ *   POST /api/p/:id/positions           una posición o un lote [{lat,lon,ts,acc,...}]
+ *  Administración (Authorization: Bearer ADMIN_TOKEN)
+ *   PUT    /api/p/:id/meta              {name, startsAt, status}
+ *   PUT    /api/p/:id/route             {path:[{lat,lon}], waypoints:[{id,name,lat,lon,scheduled}]}
+ *   POST   /api/p/:id/notices           {text, level}
+ *   DELETE /api/p/:id/notices/:nid
+ *   POST   /api/p/:id/reset             borra el rastro GPS
+ *   PUT    /api/active                  {id} o {id:null}
+ */
+
+const env = (k: string) => Deno.env.get(k) ?? "";
+const store = new Store(await Deno.openKv(Deno.env.get("KV_PATH") || undefined));
+const WEB_ROOT = new URL("../web/public/", import.meta.url);
+
+class HttpError extends Error {
+  constructor(public status: number, msg: string) {
+    super(msg);
+  }
+}
+
+export async function handler(req: Request): Promise<Response> {
+  const cors = corsHeaders(req);
+  if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: cors });
+  const url = new URL(req.url);
+  if (!url.pathname.startsWith("/api/")) return serveStatic(url.pathname);
+  try {
+    const res = await route(req, url);
+    if (res.status === 101) return res;
+    for (const [k, v] of Object.entries(cors)) res.headers.set(k, v);
+    return res;
+  } catch (e) {
+    const status = e instanceof V.BadRequest ? 400 : e instanceof HttpError ? e.status : 500;
+    if (status === 500) console.error(e);
+    return json({ error: status === 500 ? "Error interno" : (e as Error).message }, status, cors);
+  }
+}
+
+async function route(req: Request, url: URL): Promise<Response> {
+  const parts = url.pathname.split("/").filter(Boolean);
+  const m = req.method;
+
+  if (parts[1] === "processions" && parts.length === 2 && m === "GET") {
+    return json(await store.indexGet(), 200, { "Cache-Control": "public, max-age=15" });
+  }
+  if (parts[1] === "active" && parts.length === 2 && m === "PUT") {
+    auth(req, env("ADMIN_TOKEN"));
+    const id = (await readJson(req))?.id ?? null;
+    if (id !== null && (typeof id !== "string" || !V.ID_RE.test(id))) throw new V.BadRequest("id no válido");
+    await store.indexSetActive(id);
+    return json({ ok: true, active: id });
+  }
+
+  if (parts[1] !== "p" || !parts[2]) throw new HttpError(404, "No encontrado");
+  const id = parts[2];
+  if (!V.ID_RE.test(id)) throw new V.BadRequest("id de procesión no válido (a-z, 0-9, -)");
+  const action = parts[3] ?? "state";
+  const sub = parts[4];
+
+  switch (`${m} ${action}${sub ? "/:sub" : ""}`) {
+    case "GET state":
+      return json(await store.getState(id), 200, { "Cache-Control": "no-store" });
+    case "GET route":
+      return json(await store.getRoute(id), 200, { "Cache-Control": "public, max-age=30" });
+    case "GET track": {
+      const step = Number(url.searchParams.get("step") ?? 15);
+      return json(await store.getTrack(id, Number.isFinite(step) ? step : 15), 200, { "Cache-Control": "no-store" });
+    }
+    case "GET ws": {
+      if (req.headers.get("upgrade")?.toLowerCase() !== "websocket") throw new HttpError(426, "Se esperaba WebSocket");
+      const { socket, response } = Deno.upgradeWebSocket(req, { idleTimeout: 60 });
+      socket.onopen = async () => {
+        await store.join(id, socket);
+        socket.send(JSON.stringify({ type: "state", state: await store.getState(id) }));
+      };
+      socket.onmessage = async (e) => {
+        if (e.data === "ping") socket.send("pong");
+        else if (e.data === "state") socket.send(JSON.stringify({ type: "state", state: await store.getState(id) }));
+      };
+      return response;
+    }
+
+    case "POST positions":
+      auth(req, env("EMITTER_TOKEN"));
+      return json({ ok: true, ...(await store.addPositions(id, V.positions(await readJson(req)))) });
+
+    case "PUT meta":
+      auth(req, env("ADMIN_TOKEN"));
+      return json(await store.setMeta(id, await readJson(req)));
+    case "PUT route":
+      auth(req, env("ADMIN_TOKEN"));
+      await store.setRoute(id, V.route(await readJson(req)));
+      return json({ ok: true });
+    case "POST notices":
+      auth(req, env("ADMIN_TOKEN"));
+      return json(await store.addNotice(id, V.notice(await readJson(req))), 201);
+    case "DELETE notices/:sub":
+      auth(req, env("ADMIN_TOKEN"));
+      if (!(await store.deleteNotice(id, sub!))) throw new HttpError(404, "Aviso no encontrado");
+      return json({ ok: true });
+    case "POST reset":
+      auth(req, env("ADMIN_TOKEN"));
+      await store.resetTrack(id);
+      return json({ ok: true });
+  }
+  throw new HttpError(404, "No encontrado");
+}
+
+// ---------- web estática ----------
+
+const TYPES: Record<string, string> = {
+  html: "text/html; charset=utf-8", js: "text/javascript; charset=utf-8", css: "text/css; charset=utf-8",
+  json: "application/json", webmanifest: "application/manifest+json", png: "image/png", svg: "image/svg+xml",
+  ico: "image/x-icon", txt: "text/plain; charset=utf-8",
+};
+
+async function serveStatic(pathname: string): Promise<Response> {
+  let rel = decodeURIComponent(pathname).replace(/^\/+/, "");
+  if (rel === "" || rel.endsWith("/")) rel += "index.html";
+  if (rel.split("/").some((s) => s === ".." || s.startsWith("."))) return new Response("No encontrado", { status: 404 });
+  try {
+    const file = await Deno.open(new URL(rel, WEB_ROOT));
+    const ext = rel.split(".").pop()!.toLowerCase();
+    const cache = ext === "png" || rel.startsWith("vendor/") ? "public, max-age=86400" : "no-cache";
+    return new Response(file.readable, { headers: { "Content-Type": TYPES[ext] ?? "application/octet-stream", "Cache-Control": cache } });
+  } catch {
+    return new Response("No encontrado", { status: 404 });
+  }
+}
+
+// ---------- utilidades ----------
+
+function auth(req: Request, token: string) {
+  const got = (req.headers.get("Authorization") ?? "").replace(/^Bearer\s+/i, "");
+  if (!token || !safeEqual(got, token)) throw new HttpError(401, "No autorizado");
+}
+
+function safeEqual(a: string, b: string): boolean {
+  const ea = new TextEncoder().encode(a), eb = new TextEncoder().encode(b);
+  let diff = ea.length ^ eb.length;
+  for (let i = 0; i < Math.max(ea.length, eb.length); i++) diff |= (ea[i] ?? 0) ^ (eb[i] ?? 0);
+  return diff === 0;
+}
+
+async function readJson(req: Request): Promise<any> {
+  if (Number(req.headers.get("Content-Length") ?? 0) > 2_000_000) throw new HttpError(413, "Cuerpo demasiado grande");
+  try {
+    return await req.json();
+  } catch {
+    throw new V.BadRequest("JSON no válido");
+  }
+}
+
+function corsHeaders(req: Request): Record<string, string> {
+  const origin = req.headers.get("Origin");
+  const allowed = (env("ALLOWED_ORIGINS") || "*").split(",").map((s) => s.trim());
+  const allow = allowed.includes("*") ? "*" : origin && allowed.includes(origin) ? origin : "";
+  const h: Record<string, string> = {
+    "Access-Control-Allow-Methods": "GET, POST, PUT, DELETE, OPTIONS",
+    "Access-Control-Allow-Headers": "Authorization, Content-Type",
+    "Access-Control-Max-Age": "86400",
+  };
+  if (allow) h["Access-Control-Allow-Origin"] = allow;
+  if (allow !== "*") h["Vary"] = "Origin";
+  return h;
+}
+
+function json(data: unknown, status = 200, headers: Record<string, string> = {}): Response {
+  return new Response(JSON.stringify(data), {
+    status,
+    headers: { "Content-Type": "application/json; charset=utf-8", ...headers },
+  });
+}
+
+if (import.meta.main) Deno.serve(handler);
