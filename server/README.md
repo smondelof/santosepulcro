@@ -1,34 +1,31 @@
-# Servidor
+# Servidor (Deno Deploy)
 
-Cloudflare Worker con un Durable Object por procesión (`Procession`, almacenamiento SQLite).
-Guarda recorrido, horario, avisos y rastro GPS, calcula el avance y las horas estimadas de paso,
-y reparte el estado a los espectadores por WebSocket (con hibernación, así miles de conexiones
-abiertas no cuestan mientras no hay mensajes).
+Servidor en Deno con almacenamiento en **Deno KV**. Guarda recorrido, horario, avisos y rastro GPS,
+calcula el avance y las horas estimadas de paso, reparte el estado por WebSocket y sirve la web
+pública (`../web/public`). El tiempo real funciona aunque Deno Deploy reparta las conexiones
+entre varias instancias, porque cada cambio se avisa con `kv.watch`.
 
-## Puesta en marcha
+## Publicar en Deno Deploy
+
+1. En https://console.deno.com crea una aplicación y enlaza este repositorio de GitHub.
+2. Punto de entrada (*entrypoint*): `server/main.ts`. No hace falta comando de compilación.
+3. Crea una base de datos **Deno KV** (pestaña *Databases*) y asígnala a la aplicación.
+4. En *Settings → Environment variables* añade `EMITTER_TOKEN` y `ADMIN_TOKEN` (claves que tú elijas).
+
+Cada push a `main` se publica solo.
+
+## En local
 
 ```bash
 cd server
-npm install
-cp .dev.vars.example .dev.vars   # claves locales
-npm run dev                      # http://localhost:8787
-npm test                         # pruebas del cálculo de avance y ETA
+cp .env.example .env
+deno task dev     # http://localhost:8000
+deno task test    # pruebas del cálculo de avance y ETA
 ```
-
-## Despliegue
-
-```bash
-npx wrangler login               # o CLOUDFLARE_API_TOKEN en el entorno
-npx wrangler secret put EMITTER_TOKEN
-npx wrangler secret put ADMIN_TOKEN
-npm run deploy
-```
-
-Al publicar la web pública, restringe `ALLOWED_ORIGINS` en `wrangler.toml` a su dominio.
 
 ## API
 
-La referencia completa está en la cabecera de `src/index.ts`. Resumen:
+Referencia completa en la cabecera de `main.ts`. Resumen:
 
 - **Público:** `GET /api/processions`, `GET /api/p/:id/state`, `/route`, `/track`, WebSocket en `/api/p/:id/ws`.
 - **Emisor** (`Authorization: Bearer EMITTER_TOKEN`): `POST /api/p/:id/positions` con una posición
@@ -38,8 +35,7 @@ La referencia completa está en la cabecera de `src/index.ts`. Resumen:
 
 ## Horas estimadas
 
-- Si el recorrido tiene hora prevista en al menos dos puntos: ETA = hora prevista + retraso actual
-  (el retraso se mide comparando dónde está el paso con dónde debería estar según el horario).
-- Si no hay horario: distancia restante / velocidad media de los últimos 10 minutos.
+- Con hora prevista en al menos dos puntos: ETA = hora prevista + retraso actual.
+- Sin horario: distancia restante / velocidad media de los últimos 10 minutos.
 - Posiciones con precisión peor de 150 m se guardan pero no mueven el paso. Si el emisor
-  no envía en 2 minutos, el estado indica `stale: true` ("señal perdida").
+  no envía en 2 minutos, el estado indica `stale: true` («sin señal»).

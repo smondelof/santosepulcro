@@ -1,6 +1,6 @@
-import { describe, expect, it } from "vitest";
-import { computeProgress, cumulative, distance, project } from "../src/geo";
-import type { Route } from "../src/types";
+import { describe, expect, it } from "./mini.ts";
+import { computeProgress, cumulative, distance, project } from "../src/geo.ts";
+import type { Route } from "../src/types.ts";
 
 // Recorrido en línea recta hacia el norte: ~1112 m (0.01º de latitud), en Palencia.
 const A = { lat: 42.0, lon: -4.53 };
