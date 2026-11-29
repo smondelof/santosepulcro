@@ -123,9 +123,9 @@
 
   // ---------- recorrido ----------
   const map = L.map('rmap').setView([42.0096, -4.5288], 15);
-  L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', {
-    maxZoom: 20, subdomains: 'abcd',
-    attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> &copy; <a href="https://carto.com/attributions">CARTO</a>',
+  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    maxZoom: 19,
+    attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
   }).addTo(map);
   const line = L.polyline([], { color: '#8f1d24', weight: 5 }).addTo(map);
   const vtxLayer = L.layerGroup().addTo(map);

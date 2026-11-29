@@ -44,13 +44,16 @@
     </div>
     <ol id="wps" class="wps"></ol>
     <div class="foot">
-      <button id="btn-install" class="install" hidden>Instalar en el móvil</button>
-      <p id="ios-hint" class="hint" hidden>Para instalarla en iPhone: pulsa <b>Compartir</b> y luego <b>Añadir a pantalla de inicio</b>.</p>
+      <div id="qr-box" class="qrbox" hidden>
+        <div id="qr-code"></div>
+        <p><b>Llévatela en el móvil</b>Escanea el código con la cámara del móvil para seguir la procesión en el mapa.</p>
+      </div>
       <p class="hint">Horas aproximadas, calculadas según la marcha real del cortejo.</p>
     </div>
   </section>
 
   <script src="vendor/leaflet/leaflet.js"></script>
+  <script src="vendor/qrcode.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

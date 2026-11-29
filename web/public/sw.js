@@ -1,7 +1,7 @@
 // Service worker: guarda la aplicación para que abra al instante y funcione con mala cobertura.
-const CACHE = 'ss-v1';
+const CACHE = 'ss-v2';
 const SHELL = ['./', 'index.html', 'app.css', 'app.js', 'manifest.webmanifest', 'img/escudo.png', 'img/icon-192.png',
-  'vendor/leaflet/leaflet.js', 'vendor/leaflet/leaflet.css'];
+  'vendor/leaflet/leaflet.js', 'vendor/leaflet/leaflet.css', 'vendor/qrcode.js'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));
@@ -15,8 +15,8 @@ self.addEventListener('fetch', (e) => {
   // La API siempre en red (datos en directo).
   if (url.origin === location.origin && url.pathname.includes('/api/')) return;
   // Teselas del mapa: caché primero, para que el mapa ya visto cargue sin red.
-  if (url.hostname.endsWith('basemaps.cartocdn.com')) {
-    e.respondWith(caches.open('ss-tiles').then(async (c) => {
+  if (url.hostname === 'tile.openstreetmap.org') {
+    e.respondWith(caches.open('ss-tiles-osm').then(async (c) => {
       const hit = await c.match(e.request);
       if (hit) return hit;
       const r = await fetch(e.request);

@@ -55,9 +55,9 @@
 
   // ---------- mapa ----------
   const map = L.map('map', { zoomControl: false, attributionControl: true }).setView([42.0096, -4.5288], 15);
-  L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', {
-    maxZoom: 19, subdomains: 'abcd',
-    attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> &copy; <a href="https://carto.com/attributions">CARTO</a>',
+  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    maxZoom: 19,
+    attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
   }).addTo(map);
   const routeLine = L.polyline([], { color: '#6b5a5e', weight: 6, opacity: 0.55 }).addTo(map);
   const doneLine = L.polyline([], { color: '#a3222a', weight: 6, opacity: 0.9 }).addTo(map);
@@ -286,12 +286,17 @@
   // ---------- hoja inferior ----------
   $('grab').onclick = () => document.body.classList.toggle('collapsed');
 
-  // ---------- instalación ----------
-  let deferred = null;
-  window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); deferred = e; $('btn-install').hidden = false; });
-  $('btn-install').onclick = async () => { if (!deferred) return; deferred.prompt(); await deferred.userChoice; deferred = null; $('btn-install').hidden = true; };
-  const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone;
-  if (/iphone|ipad|ipod/i.test(navigator.userAgent) && !standalone) $('ios-hint').hidden = false;
+  // ---------- QR para el móvil ----------
+  // En el ordenador se muestra un QR de esta misma página para abrir el mapa en el móvil.
+  const isMobile = matchMedia('(pointer: coarse)').matches || /android|iphone|ipad|ipod/i.test(navigator.userAgent);
+  if (!isMobile && window.qrcode) {
+    const u = new URL(location.href);
+    u.searchParams.delete('src');
+    u.searchParams.set('src', 'qr-pc');
+    const q = qrcode(0, 'M'); q.addData(u.href); q.make();
+    $('qr-code').innerHTML = q.createSvgTag({ cellSize: 4, margin: 0, scalable: true });
+    $('qr-box').hidden = false;
+  }
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 
   // ---------- arranque ----------
