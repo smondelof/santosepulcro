@@ -144,3 +144,11 @@ select { background: var(--panel-2); color: var(--text); border: 1px solid var(-
 .poi-text { margin: 0; line-height: 1.5; color: var(--text); font-size: 15px; white-space: pre-line; }
 .poi-x { position: absolute; top: 10px; right: 10px; width: 36px; height: 36px; border-radius: 50%; border: 0; background: rgba(20,14,16,.75); color: #fff; font-size: 22px; line-height: 1; z-index: 1; }
 @media (min-width: 820px) { .poi-modal { align-items: center; } .poi-card { border-radius: 18px; } }
+.inst-chip { border: 1px solid var(--gold); color: var(--gold); background: transparent; cursor: pointer; font: inherit; font-size: 12px; font-weight: 600; }
+.inst { text-align: center; }
+.poi-card img.inst-ico { width: 72px; height: 72px; max-height: none; object-fit: contain; border-radius: 16px; margin: 4px auto 10px; display: block; }
+.inst-go { display: block; width: 100%; margin: 16px 0 6px; padding: 14px; border: 0; border-radius: 12px; background: var(--gold); color: #2a1a10; font: inherit; font-size: 17px; font-weight: 700; }
+.inst-steps { text-align: left; margin: 16px 0 6px; padding-left: 22px; line-height: 1.7; color: var(--text); font-size: 16px; }
+.inst-steps b { color: var(--gold); }
+.ios-share { display: inline-block; padding: 0 6px; border: 1px solid var(--line); border-radius: 6px; }
+.inst-later { background: none; border: 0; color: var(--muted); font: inherit; padding: 10px; margin-top: 4px; }
