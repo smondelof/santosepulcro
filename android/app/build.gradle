@@ -1,0 +1,42 @@
+plugins {
+    id "com.android.application"
+}
+
+android {
+    namespace "es.santosepulcro.emisor"
+    compileSdk 35
+
+    defaultConfig {
+        applicationId "es.santosepulcro.emisor"
+        minSdk 26
+        targetSdk 34
+        versionCode Integer.parseInt(System.getenv("VERSION_CODE") ?: "1")
+        versionName "1.0." + (System.getenv("VERSION_CODE") ?: "0")
+    }
+
+    // Clave fija para que cada nueva versión se instale encima de la anterior.
+    // App de uso interno (instalación directa del APK): la clave no protege nada sensible.
+    signingConfigs {
+        emisor {
+            storeFile file("emisor.keystore")
+            storePassword "santosepulcro"
+            keyAlias "emisor"
+            keyPassword "santosepulcro"
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            signingConfig signingConfigs.emisor
+        }
+        debug {
+            signingConfig signingConfigs.emisor
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}

@@ -19,6 +19,7 @@ import * as V from "./src/validate.ts";
  *   DELETE /api/p/:id/notices/:nid
  *   POST   /api/p/:id/reset             borra el rastro GPS
  *   PUT    /api/active                  {id} o {id:null}
+ *   GET    /api/admin-check             comprueba la clave
  */
 
 const env = (k: string) => Deno.env.get(k) ?? "";
@@ -54,6 +55,14 @@ async function route(req: Request, url: URL): Promise<Response> {
 
   if (parts[1] === "processions" && parts.length === 2 && m === "GET") {
     return json(await store.indexGet(), 200, { "Cache-Control": "public, max-age=15" });
+  }
+  if (parts[1] === "emitter-check" && parts.length === 2 && m === "GET") {
+    auth(req, env("EMITTER_TOKEN"));
+    return json({ ok: true });
+  }
+  if (parts[1] === "admin-check" && parts.length === 2 && m === "GET") {
+    auth(req, env("ADMIN_TOKEN"));
+    return json({ ok: true });
   }
   if (parts[1] === "active" && parts.length === 2 && m === "PUT") {
     auth(req, env("ADMIN_TOKEN"));
