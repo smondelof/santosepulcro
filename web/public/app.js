@@ -296,6 +296,10 @@
     const q = qrcode(0, 'M'); q.addData(u.href); q.make();
     $('qr-code').innerHTML = q.createSvgTag({ cellSize: 4, margin: 0, scalable: true });
     $('qr-box').hidden = false;
+    // Fase de pruebas: QR para descargar la app del emisor.
+    const apk = qrcode(0, 'M'); apk.addData('https://github.com/smondelof/santosepulcro/releases/tag/emisor'); apk.make();
+    $('qr-apk').innerHTML = apk.createSvgTag({ cellSize: 4, margin: 0, scalable: true });
+    $('qr-apk-box').hidden = false;
   }
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 

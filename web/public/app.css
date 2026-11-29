@@ -107,8 +107,9 @@ select { background: var(--panel-2); color: var(--text); border: 1px solid var(-
 }
 
 .qrbox { display: flex; gap: 14px; align-items: center; padding: 12px; border-radius: 12px; background: var(--panel-2); border: 1px solid var(--line); }
-.qrbox #qr-code { flex: none; width: 116px; height: 116px; padding: 6px; background: #fff; border-radius: 8px; }
-.qrbox #qr-code svg { width: 100%; height: 100%; display: block; }
+.qrbox.dev { margin-top: 10px; border-style: dashed; }
+.qrbox #qr-code, .qrbox #qr-apk { flex: none; width: 116px; height: 116px; padding: 6px; background: #fff; border-radius: 8px; }
+.qrbox #qr-apk svg, .qrbox #qr-code svg { width: 100%; height: 100%; display: block; }
 .qrbox p { margin: 0; font-size: 13px; color: var(--muted); }
 .qrbox p b { display: block; color: var(--gold); font-size: 15px; margin-bottom: 4px; }
 [hidden] { display: none !important; }

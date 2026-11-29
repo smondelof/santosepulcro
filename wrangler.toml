@@ -1,6 +1,6 @@
 # Despliegue en Cloudflare Workers (Workers y Pages → Importar un repositorio).
 # La misma API funciona también en Deno Deploy con server/main.ts.
-name = "santosepulcro-tracker"
+name = "santosepulcro"
 main = "server/cf/worker.ts"
 compatibility_date = "2025-11-01"
 
