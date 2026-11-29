@@ -1,0 +1,232 @@
+package es.santosepulcro.emisor;
+
+import android.Manifest;
+import android.app.Activity;
+import android.content.Intent;
+import android.content.pm.PackageManager;
+import android.graphics.Color;
+import android.location.Location;
+import android.net.Uri;
+import android.os.Build;
+import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.os.PowerManager;
+import android.provider.Settings;
+import android.view.View;
+import android.view.WindowManager;
+import android.widget.AdapterView;
+import android.widget.ArrayAdapter;
+import android.widget.Button;
+import android.widget.EditText;
+import android.widget.Spinner;
+import android.widget.TextView;
+import android.widget.Toast;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import java.text.SimpleDateFormat;
+import java.util.ArrayList;
+import java.util.Date;
+import java.util.List;
+import java.util.Locale;
+
+public class MainActivity extends Activity {
+    private static final int[] INTERVALS = {5, 10, 20, 30};
+
+    private Prefs prefs;
+    private EditText server, token;
+    private Spinner procession, interval;
+    private TextView status, info;
+    private Button toggle;
+    private final List<String> ids = new ArrayList<>();
+    private final List<String> names = new ArrayList<>();
+    private final Handler ui = new Handler(Looper.getMainLooper());
+    private final SimpleDateFormat hhmmss = new SimpleDateFormat("HH:mm:ss", Locale.getDefault());
+
+    @Override
+    protected void onCreate(Bundle b) {
+        super.onCreate(b);
+        setContentView(R.layout.activity_main);
+        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        getWindow().setStatusBarColor(getColor(R.color.bg));
+        prefs = new Prefs(this);
+
+        server = findViewById(R.id.server);
+        token = findViewById(R.id.token);
+        procession = findViewById(R.id.procession);
+        interval = findViewById(R.id.interval);
+        status = findViewById(R.id.status);
+        info = findViewById(R.id.info);
+        toggle = findViewById(R.id.toggle);
+
+        server.setText(prefs.server());
+        token.setText(prefs.token());
+
+        List<String> iv = new ArrayList<>();
+        for (int s : INTERVALS) iv.add(s + " segundos");
+        interval.setAdapter(adapter(iv));
+        for (int i = 0; i < INTERVALS.length; i++) if (INTERVALS[i] == prefs.intervalSec()) interval.setSelection(i);
+
+        if (!prefs.procession().isEmpty()) { ids.add(prefs.procession()); names.add(prefs.procession()); }
+        procession.setAdapter(adapter(names));
+
+        toggle.setOnClickListener(v -> onToggle());
+        findViewById(R.id.reload).setOnClickListener(v -> loadProcessions());
+        findViewById(R.id.test).setOnClickListener(v -> testConnection());
+        findViewById(R.id.battery).setOnClickListener(v -> askBattery());
+
+        askPermissions();
+        loadProcessions();
+        // Si el sistema cerró la app mientras emitía, se reanuda.
+        if (prefs.running() && !TrackerService.running) startService();
+    }
+
+    @Override protected void onResume() { super.onResume(); ui.post(tick); }
+    @Override protected void onPause() { super.onPause(); ui.removeCallbacks(tick); }
+
+    private ArrayAdapter<String> adapter(List<String> items) {
+        ArrayAdapter<String> a = new ArrayAdapter<String>(this, android.R.layout.simple_spinner_item, items) {
+            @Override public View getView(int p, View c, android.view.ViewGroup g) { return style(super.getView(p, c, g)); }
+            @Override public View getDropDownView(int p, View c, android.view.ViewGroup g) { return style(super.getDropDownView(p, c, g)); }
+            private View style(View v) {
+                TextView t = (TextView) v;
+                t.setTextColor(getColor(R.color.text));
+                t.setTextSize(16);
+                t.setPadding(24, 24, 24, 24);
+                return v;
+            }
+        };
+        a.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+        return a;
+    }
+
+    private void saveForm() {
+        int pos = procession.getSelectedItemPosition();
+        String pid = pos >= 0 && pos < ids.size() ? ids.get(pos) : "";
+        prefs.save(server.getText().toString().trim(), token.getText().toString().trim(), pid,
+                INTERVALS[Math.max(0, interval.getSelectedItemPosition())]);
+    }
+
+    private void onToggle() {
+        if (TrackerService.running) {
+            startService(new Intent(this, TrackerService.class).setAction("stop"));
+            prefs.setRunning(false);
+            return;
+        }
+        saveForm();
+        if (prefs.procession().isEmpty()) { toast("Elige una procesión (pulsa ↻ para cargarlas)"); return; }
+        if (prefs.token().isEmpty()) { toast("Escribe la clave del emisor"); return; }
+        if (checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
+            askPermissions();
+            toast("Hace falta permiso de ubicación precisa");
+            return;
+        }
+        startService();
+    }
+
+    private void startService() {
+        startForegroundService(new Intent(this, TrackerService.class));
+    }
+
+    private final Runnable tick = new Runnable() {
+        @Override public void run() {
+            boolean on = TrackerService.running;
+            Location l = TrackerService.lastFix;
+            boolean recent = l != null && System.currentTimeMillis() - l.getTime() < 60000;
+            if (!on) {
+                status.setText("DETENIDO");
+                status.setTextColor(getColor(R.color.muted));
+            } else if (!recent) {
+                status.setText("ESPERANDO GPS…");
+                status.setTextColor(getColor(R.color.gold));
+            } else {
+                status.setText(TrackerService.lastSendOk ? "● EMITIENDO" : "● GUARDANDO (SIN ENVÍO)");
+                status.setTextColor(TrackerService.lastSendOk ? getColor(R.color.ok) : getColor(R.color.gold));
+            }
+            toggle.setText(on ? "DETENER EMISIÓN" : "INICIAR EMISIÓN");
+            toggle.setBackgroundTintList(android.content.res.ColorStateList.valueOf(on ? Color.parseColor("#555055") : getColor(R.color.red)));
+            setEnabled(!on);
+
+            StringBuilder sb = new StringBuilder();
+            if (l != null) {
+                sb.append("Último GPS: ").append(hhmmss.format(new Date(l.getTime())));
+                if (l.hasAccuracy()) sb.append(" · precisión ").append(Math.round(l.getAccuracy())).append(" m");
+                sb.append('\n');
+            }
+            if (TrackerService.lastSendAt > 0)
+                sb.append("Último envío: ").append(hhmmss.format(new Date(TrackerService.lastSendAt)))
+                  .append(" · ").append(TrackerService.lastSendMsg).append('\n');
+            if (TrackerService.pending > 0) sb.append("Pendientes de enviar: ").append(TrackerService.pending).append('\n');
+            info.setText(sb.toString().trim());
+            ui.postDelayed(this, 1000);
+        }
+    };
+
+    private void setEnabled(boolean e) {
+        server.setEnabled(e); token.setEnabled(e); procession.setEnabled(e); interval.setEnabled(e);
+    }
+
+    private void loadProcessions() {
+        final String base = server.getText().toString().trim().replaceAll("/+$", "");
+        new Thread(() -> {
+            Net.Result r = Net.request("GET", base + "/api/processions", null, null);
+            ui.post(() -> {
+                if (!r.ok()) { toast("No se pudo cargar la lista de procesiones"); return; }
+                try {
+                    JSONObject o = new JSONObject(r.body);
+                    JSONArray list = o.getJSONArray("list");
+                    String active = o.optString("active", "");
+                    String keep = prefs.procession().isEmpty() ? active : prefs.procession();
+                    ids.clear(); names.clear();
+                    int sel = 0;
+                    for (int i = 0; i < list.length(); i++) {
+                        JSONObject p = list.getJSONObject(i);
+                        ids.add(p.getString("id"));
+                        names.add(p.getString("name") + (p.getString("id").equals(active) ? "  (en la web)" : ""));
+                        if (p.getString("id").equals(keep)) sel = i;
+                    }
+                    procession.setAdapter(adapter(names));
+                    if (!ids.isEmpty()) procession.setSelection(sel);
+                    else toast("No hay procesiones creadas. Créalas en el panel web.");
+                } catch (Exception e) { toast("Respuesta del servidor no válida"); }
+            });
+        }).start();
+    }
+
+    private void testConnection() {
+        saveForm();
+        final String url = prefs.server() + "/api/emitter-check";
+        final String tok = prefs.token();
+        new Thread(() -> {
+            Net.Result r = Net.request("GET", url, tok, null);
+            ui.post(() -> toast(r.ok() ? "Conexión correcta y clave válida ✔"
+                    : r.code == 401 ? "La clave del emisor no es correcta"
+                    : r.code == -1 ? "Sin conexión con el servidor" : "Error del servidor (" + r.code + ")"));
+        }).start();
+    }
+
+    private void askPermissions() {
+        List<String> need = new ArrayList<>();
+        if (checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
+            need.add(Manifest.permission.ACCESS_FINE_LOCATION);
+            need.add(Manifest.permission.ACCESS_COARSE_LOCATION);
+        }
+        if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED)
+            need.add(Manifest.permission.POST_NOTIFICATIONS);
+        if (!need.isEmpty()) requestPermissions(need.toArray(new String[0]), 1);
+    }
+
+    private void askBattery() {
+        PowerManager pm = (PowerManager) getSystemService(POWER_SERVICE);
+        if (pm.isIgnoringBatteryOptimizations(getPackageName())) { toast("Ya está excluida del ahorro de batería ✔"); return; }
+        try {
+            startActivity(new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:" + getPackageName())));
+        } catch (Exception e) {
+            startActivity(new Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS));
+        }
+    }
+
+    private void toast(String s) { Toast.makeText(this, s, Toast.LENGTH_LONG).show(); }
+}

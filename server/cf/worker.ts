@@ -72,6 +72,15 @@ async function route(req: Request, env: Env): Promise<Response> {
     return json(await index.indexGet(), 200, { "Cache-Control": "public, max-age=15" });
   }
 
+  if (parts[1] === "emitter-check" && parts.length === 2 && m === "GET") {
+    auth(req, env.EMITTER_TOKEN);
+    return json({ ok: true });
+  }
+  if (parts[1] === "admin-check" && parts.length === 2 && m === "GET") {
+    auth(req, env.ADMIN_TOKEN);
+    return json({ ok: true });
+  }
+
   if (parts[1] === "active" && parts.length === 2 && m === "PUT") {
     auth(req, env.ADMIN_TOKEN);
     const body = await readJson(req);

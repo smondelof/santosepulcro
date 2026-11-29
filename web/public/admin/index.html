@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Panel · Santo Sepulcro</title>
+  <meta name="robots" content="noindex">
+  <link rel="icon" href="../img/icon-192.png">
+  <link rel="stylesheet" href="../vendor/leaflet/leaflet.css">
+  <link rel="stylesheet" href="admin.css">
+</head>
+<body>
+  <header>
+    <img src="../img/escudo.png" alt="" class="escudo">
+    <div class="ht"><small>Cofradía Penitencial del Santo Sepulcro</small><b>Panel de la procesión</b></div>
+    <button id="logout" class="ghost" hidden>Salir</button>
+  </header>
+
+  <!-- Acceso -->
+  <section id="login" class="card narrow">
+    <h2>Acceso</h2>
+    <p>Introduce la clave de administración (<code>ADMIN_TOKEN</code>).</p>
+    <form id="loginf"><input id="tok" type="password" autocomplete="current-password" placeholder="Clave" required><button>Entrar</button></form>
+    <p id="loginerr" class="err"></p>
+  </section>
+
+  <main id="app" hidden>
+    <!-- Procesiones -->
+    <section class="card">
+      <div class="row between">
+        <h2>Procesiones</h2>
+        <button id="newp" class="ghost">+ Nueva</button>
+      </div>
+      <form id="newpf" class="row wrap" hidden>
+        <input id="np-name" placeholder="Nombre (p. ej. Santo Entierro 2027)" required>
+        <input id="np-id" placeholder="identificador (p. ej. santo-entierro-2027)" pattern="[a-z0-9][a-z0-9-]{0,39}" required>
+        <button>Crear</button>
+      </form>
+      <div id="plist" class="plist"></div>
+    </section>
+
+    <div id="editor" hidden>
+      <nav class="tabs">
+        <button data-tab="t-datos" class="on">Datos y estado</button>
+        <button data-tab="t-ruta">Recorrido y horario</button>
+        <button data-tab="t-avisos">Avisos</button>
+        <button data-tab="t-emisor">Emisor</button>
+      </nav>
+
+      <!-- Datos -->
+      <section id="t-datos" class="card tab">
+        <label>Nombre <input id="m-name"></label>
+        <label>Salida prevista <input id="m-start" type="datetime-local"></label>
+        <div class="lbl">Estado</div>
+        <div id="m-status" class="seg">
+          <button data-s="scheduled">Programada</button>
+          <button data-s="live">En directo</button>
+          <button data-s="paused">Detenida</button>
+          <button data-s="finished">Finalizada</button>
+          <button data-s="cancelled">Suspendida</button>
+        </div>
+        <label class="check"><input id="m-active" type="checkbox"> Es la procesión que abre la web y el QR</label>
+        <div class="row"><button id="m-save">Guardar datos</button><a id="m-view" class="ghost btn" target="_blank">Ver la web pública ↗</a></div>
+      </section>
+
+      <!-- Recorrido -->
+      <section id="t-ruta" class="card tab" hidden>
+        <div class="row wrap tools">
+          <div class="seg" id="mode">
+            <button data-m="path" class="on">✏️ Trazado</button>
+            <button data-m="wp">📍 Puntos</button>
+            <button data-m="none">✋ Mover mapa</button>
+          </div>
+          <button id="r-undo" class="ghost">Deshacer último</button>
+          <button id="r-clear" class="ghost">Borrar trazado</button>
+          <label class="ghost btn">Importar GPX/GeoJSON<input id="r-file" type="file" accept=".gpx,.geojson,.json" hidden></label>
+        </div>
+        <p class="hint" id="r-hint">Toca el mapa, en orden de marcha, para dibujar el trazado por las calles. Arrastra un punto para corregirlo.</p>
+        <div id="rmap"></div>
+        <p class="hint" id="r-len"></p>
+        <h3>Puntos destacados y hora prevista</h3>
+        <table class="wpt"><thead><tr><th>Nombre</th><th>Hora</th><th></th></tr></thead><tbody id="wpl"></tbody></table>
+        <p class="hint">Con al menos dos horas puestas, la web calcula el retraso real y la hora estimada de paso por cada punto.</p>
+        <div class="row"><button id="r-save">Guardar recorrido</button><span id="r-dirty" class="warn" hidden>Hay cambios sin guardar</span></div>
+      </section>
+
+      <!-- Avisos -->
+      <section id="t-avisos" class="card tab" hidden>
+        <form id="nf">
+          <textarea id="n-text" maxlength="500" rows="3" placeholder="Ej.: La procesión se detiene 10 minutos ante la Catedral." required></textarea>
+          <div class="row"><select id="n-level"><option value="info">Informativo</option><option value="warning">Importante</option></select><button>Publicar aviso</button></div>
+        </form>
+        <ul id="nl" class="nl"></ul>
+      </section>
+
+      <!-- Emisor -->
+      <section id="t-emisor" class="card tab" hidden>
+        <div id="em" class="em"></div>
+        <h3>Borrar el rastro GPS</h3>
+        <p class="hint">Útil después de una prueba. Conserva recorrido, horario y avisos.</p>
+        <button id="e-reset" class="danger">Borrar rastro</button>
+      </section>
+    </div>
+  </main>
+
+  <div id="toast" class="toast" hidden></div>
+  <script src="../vendor/leaflet/leaflet.js"></script>
+  <script src="admin.js"></script>
+</body>
+</html>
