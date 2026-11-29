@@ -113,3 +113,34 @@ select { background: var(--panel-2); color: var(--text); border: 1px solid var(-
 .qrbox p { margin: 0; font-size: 13px; color: var(--muted); }
 .qrbox p b { display: block; color: var(--gold); font-size: 15px; margin-bottom: 4px; }
 [hidden] { display: none !important; }
+
+/* Leyenda de capas */
+.legend { position: fixed; left: 10px; bottom: calc(var(--sheet-h) + 14px); z-index: 999; display: flex; gap: 10px; padding: 6px 10px; border-radius: 10px; background: rgba(31,22,25,.9); font-size: 12px; color: var(--text); transition: bottom .25s; }
+.legend span { display: inline-flex; align-items: center; gap: 5px; }
+.legend i { display: inline-block; width: 18px; height: 0; border-top: 4px solid; }
+.l-route { border-color: #8a7a7e !important; } .l-plan { border-color: var(--gold) !important; border-top-style: dashed !important; } .l-real { border-color: var(--red-soft) !important; }
+@media (min-width: 820px) { .legend { bottom: 24px; } }
+
+/* Marcadores de puntos de interés y posición prevista */
+.poim { width: 30px; height: 30px; border-radius: 50%; background: var(--gold); color: #6d1218; border: 3px solid #fff; display: grid; place-items: center; font-size: 15px; font-weight: 700; box-shadow: 0 2px 8px rgba(0,0,0,.45); cursor: pointer; }
+.poim.passed { background: #cfc6bd; color: #6b5a5e; }
+.planm { width: 16px; height: 16px; border-radius: 50%; background: rgba(212,174,92,.35); border: 3px dashed var(--gold); }
+
+/* Lista: puntos de interés y elementos pulsables */
+.wps li { cursor: pointer; }
+.wps li.poi .name { color: var(--gold); font-weight: 600; }
+.wps li.poi .dot { display: grid; place-items: center; width: 18px; height: 18px; border: 0; background: var(--gold); color: #6d1218; font-size: 11px; font-weight: 700; }
+.wps li.poi.passed .dot { background: var(--muted); }
+.info { margin-left: 6px; font-size: 12px; border: 1px solid var(--line); background: var(--panel-2); color: var(--muted); border-radius: 99px; padding: 2px 8px; vertical-align: 2px; }
+
+/* Ficha ampliada */
+.poi-modal { position: fixed; inset: 0; z-index: 2000; background: rgba(10,6,8,.6); display: flex; align-items: flex-end; justify-content: center; }
+.poi-card { position: relative; width: 100%; max-width: 560px; max-height: 88vh; overflow-y: auto; background: var(--panel); border-radius: 18px 18px 0 0; border: 1px solid var(--line); box-shadow: 0 -10px 30px rgba(0,0,0,.5); animation: up .2s ease-out; padding-bottom: env(safe-area-inset-bottom); }
+@keyframes up { from { transform: translateY(30px); opacity: 0; } }
+.poi-card img { display: block; width: 100%; max-height: 46vh; object-fit: cover; border-radius: 18px 18px 0 0; }
+.poi-body { padding: 16px 18px 22px; }
+.poi-body h3 { margin: 0 0 6px; font-family: Georgia, serif; font-size: 21px; color: var(--text); }
+.poi-when { margin: 0 0 10px; color: var(--gold); font-size: 15px; } .poi-when b { color: var(--text); }
+.poi-text { margin: 0; line-height: 1.5; color: var(--text); font-size: 15px; white-space: pre-line; }
+.poi-x { position: absolute; top: 10px; right: 10px; width: 36px; height: 36px; border-radius: 50%; border: 0; background: rgba(20,14,16,.75); color: #fff; font-size: 22px; line-height: 1; z-index: 1; }
+@media (min-width: 820px) { .poi-modal { align-items: center; } .poi-card { border-radius: 18px; } }

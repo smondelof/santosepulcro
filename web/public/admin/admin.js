@@ -73,6 +73,19 @@
     toast('Procesión creada');
   });
 
+  $('import-ss').onclick = run(async () => {
+    const data = await (await fetch('../data/semana-santa.json', { cache: 'no-store' })).json();
+    if (!confirm(`Se cargarán ${data.procesiones.length} procesiones (${data.procesiones.map((p) => p.meta.name).join(', ')}). Si ya existen, se sobrescriben sus datos y recorrido. ¿Continuar?`)) return;
+    for (const p of data.procesiones) {
+      await api('PUT', `p/${p.id}/meta`, p.meta);
+      await api('PUT', `p/${p.id}/route`, p.route);
+    }
+    if (!index.active) await api('PUT', 'active', { id: data.procesiones[0].id });
+    dirty = false;
+    await loadIndex(); await select(data.procesiones[0].id);
+    toast('Recorridos de Semana Santa cargados');
+  });
+
   async function select(id) {
     if (dirty && !confirm('Hay cambios del recorrido sin guardar. ¿Descartarlos?')) return;
     pid = id;
@@ -105,6 +118,7 @@
   function fillMeta() {
     $('m-name').value = meta.name;
     $('m-start').value = toLocalInput(meta.startsAt);
+    $('m-desc').value = meta.description || '';
     status = meta.status;
     paintStatus();
     $('m-active').checked = index.active === pid;
@@ -113,7 +127,7 @@
   document.querySelectorAll('#m-status button').forEach((b) => (b.onclick = () => { status = b.dataset.s; paintStatus(); }));
   $('m-save').onclick = run(async () => {
     const start = $('m-start').value;
-    meta = await api('PUT', `p/${pid}/meta`, { name: $('m-name').value.trim(), startsAt: start ? new Date(start).toISOString() : null, status });
+    meta = await api('PUT', `p/${pid}/meta`, { name: $('m-name').value.trim(), startsAt: start ? new Date(start).toISOString() : null, description: $('m-desc').value.trim() || null, status });
     const wantActive = $('m-active').checked;
     if (wantActive && index.active !== pid) await api('PUT', 'active', { id: pid });
     if (!wantActive && index.active === pid) await api('PUT', 'active', { id: null });
@@ -137,23 +151,32 @@
 
   const R = 6371008.8, rad = (d) => (d * Math.PI) / 180;
   const dist = (a, b) => 2 * R * Math.asin(Math.min(1, Math.sqrt(Math.sin(rad(b.lat - a.lat) / 2) ** 2 + Math.cos(rad(a.lat)) * Math.cos(rad(b.lat)) * Math.sin(rad(b.lon - a.lon) / 2) ** 2)));
-  function along(p) {
-    let best = Infinity, bestA = 0, acc = 0;
-    const kx = Math.cos(rad(p.lat));
-    for (let i = 0; i < path.length - 1; i++) {
-      const a = path[i], b = path[i + 1], seg = dist(a, b);
-      const ax = (a.lon - p.lon) * kx, ay = a.lat - p.lat, dx = (b.lon - a.lon) * kx, dy = b.lat - a.lat;
-      const l2 = dx * dx + dy * dy, t = l2 ? Math.max(0, Math.min(1, -(ax * dx + ay * dy) / l2)) : 0;
-      const off = Math.hypot(ax + t * dx, ay + t * dy);
-      if (off < best) { best = off; bestA = acc + t * seg; }
-      acc += seg;
-    }
-    return bestA;
+  // Posición de cada punto a lo largo del trazado, en orden de marcha (igual que el servidor):
+  // en un recorrido circular, la llegada queda al final y no junto a la salida.
+  function alongsInOrder(list) {
+    let prev = 0;
+    return list.map((p) => {
+      const kx = Math.cos(rad(p.lat)), cands = [];
+      let acc = 0;
+      for (let i = 0; i < path.length - 1; i++) {
+        const a = path[i], b = path[i + 1], seg = dist(a, b);
+        const ax = (a.lon - p.lon) * kx, ay = a.lat - p.lat, dx = (b.lon - a.lon) * kx, dy = b.lat - a.lat;
+        const l2 = dx * dx + dy * dy, t = l2 ? Math.max(0, Math.min(1, -(ax * dx + ay * dy) / l2)) : 0;
+        cands.push({ a: acc + t * seg, off: Math.hypot(ax + t * dx, ay + t * dy) * 111195 });
+        acc += seg;
+      }
+      if (!cands.length) return 0;
+      const g = Math.min(...cands.map((c) => c.off));
+      const near = cands.filter((c) => c.off <= g + 25), ahead = near.filter((c) => c.a >= prev - 5);
+      const pick = ahead.length ? ahead.reduce((x, y) => (y.a < x.a ? y : x)) : near.reduce((x, y) => (y.off < x.off ? y : x));
+      prev = Math.max(prev, pick.a);
+      return pick.a;
+    });
   }
 
   function loadRoute(r) {
     path = r.path.map((p) => ({ lat: p.lat, lon: p.lon }));
-    wps = r.waypoints.map((w) => ({ name: w.name, lat: w.lat, lon: w.lon, id: w.id, time: w.scheduled ? toLocalInput(w.scheduled).slice(11) : '' }));
+    wps = r.waypoints.map((w) => ({ name: w.name, lat: w.lat, lon: w.lon, id: w.id, time: w.scheduled ? toLocalInput(w.scheduled).slice(11) : '', poi: !!w.poi, info: w.info || '', img: w.img || '' }));
     setDirty(false);
     drawRoute(); drawWps(); fitRoute();
   }
@@ -196,13 +219,17 @@
       <tr data-i="${i}">
         <td><input class="wn" value="${esc(w.name)}" maxlength="120"></td>
         <td><input class="wt" type="time" value="${esc(w.time)}"></td>
+        <td><input class="wp" type="checkbox" title="Punto de interés"${w.poi ? ' checked' : ''}></td>
+        <td><textarea class="wi" rows="1" maxlength="2000" placeholder="Información (puntos de interés)">${esc(w.info)}</textarea></td>
         <td><button class="x" title="Quitar">×</button></td>
-      </tr>`).join('') || '<tr><td colspan="3" class="hint">Elige «📍 Puntos» y toca el mapa para añadir calles, iglesias o tribunas.</td></tr>';
+      </tr>`).join('') || '<tr><td colspan="5" class="hint">Elige «📍 Puntos» y toca el mapa para añadir calles, iglesias o tribunas.</td></tr>';
     $('wpl').querySelectorAll('tr[data-i]').forEach((tr) => {
       const w = wps[+tr.dataset.i];
       tr.querySelector('.wn').oninput = (e) => { w.name = e.target.value; setDirty(true); };
       tr.querySelector('.wn').onchange = () => drawWpMarkers();
       tr.querySelector('.wt').oninput = (e) => { w.time = e.target.value; setDirty(true); };
+      tr.querySelector('.wp').onchange = (e) => { w.poi = e.target.checked; setDirty(true); drawWpMarkers(); };
+      tr.querySelector('.wi').oninput = (e) => { w.info = e.target.value; setDirty(true); };
       tr.querySelector('.x').onclick = () => { wps.splice(+tr.dataset.i, 1); setDirty(true); drawWps(); };
     });
   }
@@ -270,10 +297,12 @@
 
   $('r-save').onclick = run(async () => {
     if (path.length < 2) throw new Error('El trazado necesita al menos dos puntos');
-    const sorted = wps.map((w) => ({ w, a: along(w) })).sort((x, y) => x.a - y.a).map((x) => x.w);
+    const al = alongsInOrder(wps);
+    const sorted = wps.map((w, i) => ({ w, a: al[i] })).sort((x, y) => x.a - y.a).map((x) => x.w);
     const body = {
       path,
-      waypoints: sorted.map((w, i) => ({ id: w.id || `wp${i + 1}`, name: w.name.trim() || `Punto ${i + 1}`, lat: w.lat, lon: w.lon, scheduled: timeToIso(w.time) })),
+      waypoints: sorted.map((w, i) => ({ id: w.id || `wp${i + 1}`, name: w.name.trim() || `Punto ${i + 1}`, lat: w.lat, lon: w.lon, scheduled: timeToIso(w.time),
+        ...(w.poi ? { poi: true } : {}), ...((w.info || '').trim() ? { info: w.info.trim() } : {}), ...(w.img ? { img: w.img } : {}) })),
     };
     await api('PUT', `p/${pid}/route`, body);
     wps = sorted;

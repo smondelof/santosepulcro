@@ -64,6 +64,37 @@ export function project(p: LatLon, path: LatLon[], cum: number[], hint?: number)
   return best!;
 }
 
+/**
+ * Proyecta los puntos destacados en su orden de marcha: cada uno se sitúa en el primer
+ * tramo cercano que queda por delante del anterior. Así, en un recorrido que vuelve al
+ * punto de salida, la llegada queda al final y no al principio.
+ */
+export function projectInOrder(pts: LatLon[], path: LatLon[], cum: number[]): number[] {
+  let prev = 0;
+  return pts.map((p) => {
+    if (path.length < 2) return 0;
+    const kx = R * Math.cos(rad(p.lat)) * (Math.PI / 180);
+    const ky = R * (Math.PI / 180);
+    const cands: { along: number; offset: number }[] = [];
+    for (let i = 0; i < path.length - 1; i++) {
+      const a = path[i], b = path[i + 1];
+      const ax = (a.lon - p.lon) * kx, ay = (a.lat - p.lat) * ky;
+      const dx = (b.lon - p.lon) * kx - ax, dy = (b.lat - p.lat) * ky - ay;
+      const len2 = dx * dx + dy * dy;
+      const t = len2 === 0 ? 0 : Math.max(0, Math.min(1, -(ax * dx + ay * dy) / len2));
+      cands.push({ along: cum[i] + t * (cum[i + 1] - cum[i]), offset: Math.hypot(ax + t * dx, ay + t * dy) });
+    }
+    const g = Math.min(...cands.map((c) => c.offset));
+    const near = cands.filter((c) => c.offset <= g + 25);
+    const ahead = near.filter((c) => c.along >= prev - 5);
+    const pick = ahead.length
+      ? ahead.reduce((x, y) => (y.along < x.along ? y : x))
+      : near.reduce((x, y) => (y.offset < x.offset ? y : x));
+    prev = Math.max(prev, pick.along);
+    return pick.along;
+  });
+}
+
 /** Hora prevista interpolada en un punto `along` a partir de los puntos con horario. */
 function scheduledAt(along: number, sched: { along: number; t: number }[]): number | null {
   if (sched.length < 2) return null;
@@ -95,9 +126,10 @@ export function computeProgress(
   const cum = cumulative(route.path);
   const total = cum[cum.length - 1];
 
-  const wps = route.waypoints.map((w) => ({
+  const alongs = projectInOrder(route.waypoints, route.path, cum);
+  const wps = route.waypoints.map((w, i) => ({
     w,
-    along: project(w, route.path, cum).along,
+    along: alongs[i],
     t: w.scheduled ? Date.parse(w.scheduled) : NaN,
   }));
   const sched = wps
@@ -122,7 +154,10 @@ export function computeProgress(
     if (s !== null) delayMs = pos.ts - s;
   }
 
-  const waypoints: WaypointEta[] = wps.map(({ w, along: wa, t }) => {
+  const waypoints: WaypointEta[] = wps.map(({ w, along: wa, t: own }) => {
+    // Sin hora propia: se estima interpolando entre los puntos con hora.
+    const approx = Number.isNaN(own);
+    const t = approx ? (scheduledAt(wa, sched) ?? NaN) : own;
     const passed = proj !== null && along >= wa - 15;
     let eta: number | null = null;
     if (!passed) {
@@ -130,17 +165,34 @@ export function computeProgress(
       else if (proj && speed && speed > 0.05) eta = now + ((wa - along) / speed) * 1000;
       else if (!Number.isNaN(t)) eta = t;
     }
-    return {
+    const out: WaypointEta = {
       id: w.id,
       name: w.name,
       lat: w.lat,
       lon: w.lon,
       along: Math.round(wa),
-      scheduled: Number.isNaN(t) ? null : t,
+      scheduled: Number.isNaN(t) ? null : Math.round(t),
+      approx: approx && !Number.isNaN(t),
       eta: eta === null ? null : Math.round(eta),
       passed,
+      poi: !!w.poi,
     };
+    if (w.info) out.info = w.info;
+    if (w.img) out.img = w.img;
+    return out;
   });
+
+  // Dónde debería ir la procesión ahora mismo según el horario.
+  let plannedAlong: number | null = null;
+  if (sched.length >= 2 && now >= sched[0].t) {
+    if (now >= sched[sched.length - 1].t) plannedAlong = sched[sched.length - 1].along;
+    else {
+      let i = 0;
+      while (i < sched.length - 2 && now > sched[i + 1].t) i++;
+      const a = sched[i], b = sched[i + 1];
+      plannedAlong = b.t === a.t ? b.along : a.along + ((now - a.t) / (b.t - a.t)) * (b.along - a.along);
+    }
+  }
 
   return {
     along: Math.round(along),
@@ -148,6 +200,7 @@ export function computeProgress(
     offRoute: Math.round(proj?.offset ?? 0),
     speed: speed === null ? null : Math.round(speed * 100) / 100,
     delayMs: delayMs === null ? null : Math.round(delayMs),
+    plannedAlong: plannedAlong === null ? null : Math.round(plannedAlong),
     waypoints,
   };
 }

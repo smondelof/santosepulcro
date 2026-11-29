@@ -29,6 +29,24 @@
 
   <main id="map" aria-label="Mapa del recorrido"></main>
 
+  <div class="legend" aria-hidden="true">
+    <span><i class="l-route"></i>Recorrido</span>
+    <span><i class="l-plan"></i>Previsto</span>
+    <span><i class="l-real"></i>Real</span>
+  </div>
+
+  <div id="poi" class="poi-modal" hidden role="dialog" aria-modal="true" aria-labelledby="poi-title">
+    <div class="poi-card">
+      <button id="poi-close" class="poi-x" aria-label="Cerrar">×</button>
+      <img id="poi-img" alt="" hidden>
+      <div class="poi-body">
+        <h3 id="poi-title"></h3>
+        <p id="poi-when" class="poi-when"></p>
+        <p id="poi-text" class="poi-text"></p>
+      </div>
+    </div>
+  </div>
+
   <div class="mapbtns">
     <button id="btn-follow" class="round" title="Centrar en el paso" aria-label="Centrar en el paso">⌖</button>
     <button id="btn-me" class="round" title="¿Cuándo pasa cerca de mí?" aria-label="¿Cuándo pasa cerca de mí?">📍</button>
@@ -39,7 +57,7 @@
     <div id="now" class="now"></div>
     <div id="mine" class="mine" hidden></div>
     <div class="list-head">
-      <h2>Recorrido y horario</h2>
+      <h2>Recorrido y horario <button id="btn-info" class="info" hidden aria-label="Sobre esta procesión">ℹ︎ Sobre la procesión</button></h2>
       <select id="psel" aria-label="Elegir procesión" hidden></select>
     </div>
     <ol id="wps" class="wps"></ol>
