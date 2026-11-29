@@ -1,0 +1,27 @@
+# Despliegue en Cloudflare Workers (Workers y Pages → Importar un repositorio).
+# La misma API funciona también en Deno Deploy con server/main.ts.
+name = "santosepulcro-tracker"
+main = "server/cf/worker.ts"
+compatibility_date = "2025-11-01"
+
+# Web pública (PWA) servida por el mismo Worker.
+[assets]
+directory = "./web/public"
+binding = "ASSETS"
+run_worker_first = true
+
+[[durable_objects.bindings]]
+name = "PROCESSION"
+class_name = "Procession"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Procession"]
+
+[vars]
+ALLOWED_ORIGINS = "*"
+BASE_PATH = ""
+
+# Secretos (Configuración → Variables y secretos, tipo "Secreto"):
+#   EMITTER_TOKEN -> clave del móvil emisor
+#   ADMIN_TOKEN   -> clave del panel de administración
