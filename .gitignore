@@ -7,3 +7,4 @@ dist/
 .env
 *.kv
 *.kv-*
+.dev.vars

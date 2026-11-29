@@ -1,4 +1,11 @@
-# Servidor (Deno Deploy)
+# Servidor
+
+Dos despliegues posibles con la misma API y la misma lógica (`src/`):
+
+- **Cloudflare Workers** (recomendado): `cf/worker.ts` + `cf/procession.ts` (Durable Object con SQLite). Configuración en `../wrangler.toml`; ver el README principal.
+- **Deno Deploy**: `main.ts` + Deno KV (abajo).
+
+## Deno Deploy
 
 Servidor en Deno con almacenamiento en **Deno KV**. Guarda recorrido, horario, avisos y rastro GPS,
 calcula el avance y las horas estimadas de paso, reparte el estado por WebSocket y sirve la web
