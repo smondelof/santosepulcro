@@ -51,7 +51,7 @@
   // ---------- estado ----------
   let pid = new URLSearchParams(location.search).get('p');
   let state = null, route = null, cum = null, me = null, follow = true;
-  let ws = null, wsRetry = 0, pollTimer = null;
+  let ws = null, wsRetry = 0, pollTimer = null, currentWps = [];
 
   // ---------- mapa ----------
   const map = L.map('map', { zoomControl: false, attributionControl: true }).setView([42.0096, -4.5288], 15);
@@ -59,8 +59,11 @@
     maxZoom: 19,
     attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
   }).addTo(map);
-  const routeLine = L.polyline([], { color: '#6b5a5e', weight: 6, opacity: 0.55 }).addTo(map);
-  const doneLine = L.polyline([], { color: '#a3222a', weight: 6, opacity: 0.9 }).addTo(map);
+  // Tres capas: recorrido completo, avance teórico según horario y recorrido real del emisor.
+  const routeLine = L.polyline([], { color: '#6b5a5e', weight: 8, opacity: 0.45 }).addTo(map);
+  const planLine = L.polyline([], { color: '#d4ae5c', weight: 5, opacity: 0.95, dashArray: '10 8' }).addTo(map);
+  const realLine = L.polyline([], { color: '#a3222a', weight: 5, opacity: 0.95 }).addTo(map);
+  let planMarker = null, track = [];
   const wpLayer = L.layerGroup().addTo(map);
   const pasoIcon = (lost) => L.divIcon({ className: '', html: `<div class="paso${lost ? ' lost' : ''}"></div>`, iconSize: [26, 26], iconAnchor: [13, 13] });
   let pasoMarker = null, meMarker = null, meLine = null;
@@ -106,6 +109,10 @@
     const ll = route.path.map((p) => [p.lat, p.lon]);
     routeLine.setLatLngs(ll);
     if (ll.length > 1 && !state?.position) fit(routeLine.getBounds());
+    try {
+      track = (await getJSON(`p/${pid}/track?step=10`)).map(([ts, lat, lon]) => ({ ts, lat, lon }));
+    } catch { track = []; }
+    realLine.setLatLngs(track.map((p) => [p.lat, p.lon]));
   }
 
   async function switchTo(id) {
@@ -124,6 +131,7 @@
     ws = new WebSocket(url);
     ws.onopen = () => { wsRetry = 0; stopPolling(); };
     ws.onmessage = (e) => {
+      if (e.data === 'pong') return;
       const m = JSON.parse(e.data);
       if (m.type === 'state') render(m.state);
       else if (m.type === 'route') loadRoute().then(() => state && render(state));
@@ -179,25 +187,55 @@
       if (follow) map.panTo(ll, { animate: true });
     } else if (pasoMarker) { map.removeLayer(pasoMarker); pasoMarker = null; }
 
-    doneLine.setLatLngs(route && cum && pr && s.position ? slice(route.path, cum, pr.along).map((p) => [p.lat, p.lon]) : []);
+    // Recorrido real: rastro GPS del emisor (se va alargando con cada posición).
+    if (s.position && (!track.length || s.position.ts > track[track.length - 1].ts)) {
+      track.push({ ts: s.position.ts, lat: s.position.lat, lon: s.position.lon });
+      realLine.addLatLng([s.position.lat, s.position.lon]);
+    }
+    if (!s.position && track.length) { track = []; realLine.setLatLngs([]); }
 
-    // Puntos destacados
+    // Avance teórico: hasta dónde debería haber llegado según el horario.
+    const inCourse = s.meta.status === 'live' || s.meta.status === 'paused';
+    if (route && cum && pr?.plannedAlong != null && inCourse) {
+      const pl = slice(route.path, cum, pr.plannedAlong);
+      planLine.setLatLngs(pl.map((p) => [p.lat, p.lon]));
+      const end = pl[pl.length - 1];
+      if (!planMarker) planMarker = L.marker([end.lat, end.lon], { icon: L.divIcon({ className: '', html: '<div class="planm"></div>', iconSize: [16, 16], iconAnchor: [8, 8] }) })
+        .bindTooltip('Posición prevista según el horario', { direction: 'top', offset: [0, -8] }).addTo(map);
+      else planMarker.setLatLng([end.lat, end.lon]);
+    } else {
+      planLine.setLatLngs([]);
+      if (planMarker) { planMarker.remove(); planMarker = null; }
+    }
+
+    // Puntos destacados y puntos de interés
     wpLayer.clearLayers();
-    const wps = pr?.waypoints || (route?.waypoints || []).map((w) => ({ ...w, eta: w.scheduled ? Date.parse(w.scheduled) : null, scheduled: w.scheduled ? Date.parse(w.scheduled) : null, passed: false }));
+    const wps = (pr?.waypoints || (route?.waypoints || []).map((w) => ({ ...w, eta: w.scheduled ? Date.parse(w.scheduled) : null, scheduled: w.scheduled ? Date.parse(w.scheduled) : null, passed: false, along: 0 })))
+      .slice().sort((a, b) => a.along - b.along);
+    currentWps = wps;
     const nextIdx = wps.findIndex((w) => !w.passed);
-    wps.forEach((w) => {
-      L.marker([w.lat, w.lon], { icon: L.divIcon({ className: '', html: `<div class="wpm${w.passed ? ' passed' : ''}"></div>`, iconSize: [12, 12], iconAnchor: [6, 6] }) })
-        .bindTooltip(`${esc(w.name)}${w.eta && !w.passed ? ` · ${hhmm(w.eta)}` : ''}`, { direction: 'top', offset: [0, -6] })
+    wps.forEach((w, i) => {
+      const icon = w.poi
+        ? L.divIcon({ className: '', html: `<div class="poim${w.passed ? ' passed' : ''}">✚</div>`, iconSize: [30, 30], iconAnchor: [15, 15] })
+        : L.divIcon({ className: '', html: `<div class="wpm${w.passed ? ' passed' : ''}"></div>`, iconSize: [12, 12], iconAnchor: [6, 6] });
+      L.marker([w.lat, w.lon], { icon, zIndexOffset: w.poi ? 500 : 0, title: w.name })
+        .bindTooltip(`${esc(w.name)}${w.eta && !w.passed ? ` · ${w.approx ? '≈ ' : ''}${hhmm(w.eta)}` : ''}`, { direction: 'top', offset: [0, w.poi ? -14 : -6] })
+        .on('click', () => openPoi(i))
         .addTo(wpLayer);
     });
 
     $('wps').innerHTML = wps.length
       ? wps.map((w, i) => {
-          const cls = w.passed ? 'passed' : i === nextIdx && s.position ? 'next' : '';
-          const t = w.passed ? '<small>ya ha pasado</small>' : w.eta ? `${hhmm(w.eta)}${w.scheduled && Math.abs(w.eta - w.scheduled) >= 120000 ? `<small>prevista ${hhmm(w.scheduled)}</small>` : ''}` : '';
-          return `<li class="${cls}"><span class="dot"></span><span class="name">${esc(w.name)}</span><span class="t">${t}</span></li>`;
+          const cls = [w.passed ? 'passed' : i === nextIdx && s.position ? 'next' : '', w.poi ? 'poi' : ''].join(' ');
+          const t = w.passed ? '<small>ya ha pasado</small>' : w.eta ? `${w.approx ? '≈ ' : ''}${hhmm(w.eta)}${w.scheduled && !w.approx && Math.abs(w.eta - w.scheduled) >= 120000 ? `<small>prevista ${hhmm(w.scheduled)}</small>` : ''}` : '';
+          return `<li class="${cls}" data-i="${i}" role="button" tabindex="0"><span class="dot">${w.poi ? '✚' : ''}</span><span class="name">${esc(w.name)}</span><span class="t">${t}</span></li>`;
         }).join('')
       : '<li class="empty">Recorrido pendiente de publicar.</li>';
+    $('wps').querySelectorAll('li[data-i]').forEach((li) => {
+      li.onclick = () => openPoi(+li.dataset.i);
+      li.onkeydown = (e) => { if (e.key === 'Enter') openPoi(+li.dataset.i); };
+    });
+    $('btn-info').hidden = !s.meta.description;
 
     // Resumen
     let html;
@@ -224,6 +262,36 @@
     $('now').innerHTML = html;
     if (me) renderMine();
   }
+
+  // ---------- ficha de un punto de interés ----------
+  function showSheet({ title, when, text, img }) {
+    $('poi-title').textContent = title;
+    $('poi-when').innerHTML = when || '';
+    $('poi-when').hidden = !when;
+    $('poi-text').textContent = text || '';
+    const im = $('poi-img');
+    if (img) { im.src = img; im.hidden = false; } else { im.hidden = true; im.removeAttribute('src'); }
+    $('poi').hidden = false;
+    $('poi-close').focus();
+  }
+  function openPoi(i) {
+    const w = currentWps[i];
+    if (!w) return;
+    setFollow(false);
+    map.flyTo([w.lat, w.lon], Math.max(map.getZoom(), 18), { duration: 0.6 });
+    let when = '';
+    if (w.passed) when = 'El cortejo ya ha pasado por aquí.';
+    else if (w.eta) {
+      when = `Paso estimado: <b>${w.approx ? '≈ ' : ''}${hhmm(w.eta)}</b>`;
+      if (w.scheduled && !w.approx && Math.abs(w.eta - w.scheduled) >= 120000) when += ` · prevista ${hhmm(w.scheduled)}`;
+    }
+    showSheet({ title: w.name, when, text: w.info || (w.poi ? '' : 'Calle del recorrido.'), img: w.img });
+  }
+  $('poi-close').onclick = () => { $('poi').hidden = true; };
+  $('poi').onclick = (e) => { if (e.target.id === 'poi') $('poi').hidden = true; };
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') $('poi').hidden = true; });
+  $('btn-info').onclick = () => state && showSheet({ title: state.meta.name, text: state.meta.description,
+    when: state.meta.startsAt ? `Salida: <b>${new Date(state.meta.startsAt).toLocaleString('es-ES', { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit', timeZone: TZ })}</b>` : '' });
 
   // ---------- ¿cuándo pasa cerca de mí? ----------
   /** Hora estimada en un punto `along` interpolando las horas de los puntos destacados. */

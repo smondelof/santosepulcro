@@ -1,5 +1,5 @@
 import { describe, expect, it } from "./mini.ts";
-import { computeProgress, cumulative, distance, project } from "../src/geo.ts";
+import { computeProgress, cumulative, distance, project, projectInOrder } from "../src/geo.ts";
 import type { Route } from "../src/types.ts";
 
 // Recorrido en línea recta hacia el norte: ~1112 m (0.01º de latitud), en Palencia.
@@ -69,5 +69,29 @@ describe("geo", () => {
   it("sin posición devuelve horarios previstos", () => {
     const pr = computeProgress(route, null, [], T0)!;
     expect(pr.waypoints.every((w) => !w.passed && w.eta === w.scheduled)).toBe(true);
+  });
+
+  it("estima la hora de los puntos sin horario y la posición prevista", () => {
+    const r: Route = { ...route, waypoints: [...route.waypoints, { id: "x", name: "Calle sin hora", lat: 42.0025, lon: -4.53 }] };
+    const now = T0 + 30 * 60_000;
+    const pr = computeProgress(r, null, [], now)!;
+    const x = pr.waypoints.find((w) => w.id === "x")!;
+    expect(x.approx).toBe(true);
+    expect((x.scheduled! - T0) / 60_000).toBeCloseTo(15, 0);
+    // A mitad de horario, la posición prevista está a mitad de recorrido.
+    expect(pr.plannedAlong!).toBeGreaterThan(540);
+    expect(pr.plannedAlong!).toBeLessThan(572);
+  });
+});
+
+describe("projectInOrder", () => {
+  it("en un recorrido circular sitúa la llegada al final", () => {
+    const C = { lat: 42.01, lon: -4.52 };
+    const loop = [A, B, C, A];
+    const cum = cumulative(loop);
+    const [s, m, e] = projectInOrder([A, B, A], loop, cum);
+    expect(s).toBe(0);
+    expect(Math.round(m)).toBe(Math.round(cum[1]));
+    expect(Math.round(e)).toBe(Math.round(cum[3]));
   });
 });

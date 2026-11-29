@@ -46,12 +46,18 @@ export function route(v: any): Route {
     if (typeof w.name !== "string" || !w.name.trim()) throw new BadRequest(`waypoints[${i}]: falta name`);
     if (w.scheduled !== undefined && !isIso(w.scheduled))
       throw new BadRequest(`waypoints[${i}]: scheduled debe ser fecha ISO`);
-    return {
+    if (w.img !== undefined && (typeof w.img !== "string" || w.img.length > 300 || /^(javascript|data):/i.test(w.img)))
+      throw new BadRequest(`waypoints[${i}]: img no válida`);
+    const out: Waypoint = {
       ...ll,
       id: typeof w.id === "string" && w.id ? w.id.slice(0, 40) : `wp${i + 1}`,
       name: w.name.trim().slice(0, 120),
       scheduled: w.scheduled,
     };
+    if (w.poi === true) out.poi = true;
+    if (typeof w.info === "string" && w.info.trim()) out.info = w.info.trim().slice(0, 2000);
+    if (w.img) out.img = w.img;
+    return out;
   });
   return { path, waypoints };
 }
@@ -63,6 +69,10 @@ export function meta(v: any, prev: Meta): Meta {
   if (v?.name !== undefined) {
     if (typeof v.name !== "string" || !v.name.trim()) throw new BadRequest("name no válido");
     out.name = v.name.trim().slice(0, 120);
+  }
+  if (v?.description !== undefined) {
+    if (v.description !== null && typeof v.description !== "string") throw new BadRequest("description no válida");
+    out.description = v.description ? String(v.description).trim().slice(0, 3000) : undefined;
   }
   if (v?.startsAt !== undefined) {
     if (v.startsAt !== null && !isIso(v.startsAt)) throw new BadRequest("startsAt debe ser fecha ISO");

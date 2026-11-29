@@ -1,0 +1,630 @@
+{
+ "titulo": "Semana Santa 2027 · Real Cofradía Penitencial del Santo Sepulcro (recorridos del programa 2026)",
+ "procesiones": [
+  {
+   "id": "entrada-jesus-jerusalen",
+   "meta": {
+    "name": "Entrada de Jesús en Jerusalén",
+    "description": "Domingo de Ramos. Una de las procesiones históricas de la Semana Santa palentina, conocida como «la procesión de los niños». La imagen de la Entrada de Jesús en Jerusalén, «La Borriquilla» (Víctor de los Ríos, 1956), sale de la Catedral y entra triunfal en la Capilla del Santo Sepulcro mientras los cofrades baten sus palmas y se entona el tradicional Hosanna al Hijo de David.",
+    "startsAt": "2027-03-21T12:00:00+01:00",
+    "status": "scheduled"
+   },
+   "route": {
+    "path": [
+     {
+      "lat": 42.011216,
+      "lon": -4.537353
+     },
+     {
+      "lat": 42.011328,
+      "lon": -4.536388
+     },
+     {
+      "lat": 42.011365,
+      "lon": -4.535644
+     },
+     {
+      "lat": 42.010563,
+      "lon": -4.535327
+     },
+     {
+      "lat": 42.010477,
+      "lon": -4.535305
+     },
+     {
+      "lat": 42.009933,
+      "lon": -4.534742
+     },
+     {
+      "lat": 42.009593,
+      "lon": -4.534032
+     },
+     {
+      "lat": 42.009488,
+      "lon": -4.534068
+     },
+     {
+      "lat": 42.009541,
+      "lon": -4.533919
+     },
+     {
+      "lat": 42.009515,
+      "lon": -4.53382
+     },
+     {
+      "lat": 42.00959,
+      "lon": -4.532964
+     },
+     {
+      "lat": 42.009775,
+      "lon": -4.531869
+     },
+     {
+      "lat": 42.009817,
+      "lon": -4.53159
+     },
+     {
+      "lat": 42.009693,
+      "lon": -4.530605
+     },
+     {
+      "lat": 42.009659,
+      "lon": -4.530052
+     },
+     {
+      "lat": 42.009234,
+      "lon": -4.530049
+     },
+     {
+      "lat": 42.009132,
+      "lon": -4.529952
+     },
+     {
+      "lat": 42.008445,
+      "lon": -4.52979
+     },
+     {
+      "lat": 42.007896,
+      "lon": -4.530933
+     },
+     {
+      "lat": 42.007805,
+      "lon": -4.531128
+     },
+     {
+      "lat": 42.007773,
+      "lon": -4.531127
+     },
+     {
+      "lat": 42.007349,
+      "lon": -4.532017
+     },
+     {
+      "lat": 42.00794,
+      "lon": -4.532582
+     },
+     {
+      "lat": 42.008096,
+      "lon": -4.532681
+     },
+     {
+      "lat": 42.008466,
+      "lon": -4.532683
+     },
+     {
+      "lat": 42.009152,
+      "lon": -4.532782
+     },
+     {
+      "lat": 42.01007,
+      "lon": -4.53315
+     },
+     {
+      "lat": 42.011181,
+      "lon": -4.533548
+     },
+     {
+      "lat": 42.01158,
+      "lon": -4.532309
+     },
+     {
+      "lat": 42.011909,
+      "lon": -4.531339
+     },
+     {
+      "lat": 42.012058,
+      "lon": -4.530904
+     },
+     {
+      "lat": 42.013167,
+      "lon": -4.531686
+     }
+    ],
+    "waypoints": [
+     {
+      "name": "Salida · Catedral",
+      "lat": 42.011216,
+      "lon": -4.537353,
+      "scheduled": "2027-03-21T12:00:00+01:00",
+      "poi": true,
+      "info": "Salida de «La Borriquilla» desde la S. I. Catedral, en la Plaza de la Inmaculada. Acompañan la A. M. de la Santa Vera Cruz, la B. CC. y TT. de N. P. Jesús Nazareno y la Banda de CC. y TT. del Santísimo Cristo de la Misericordia; tras el paso, la Banda Municipal de Música de Palencia.",
+      "img": "img/pasos/borriquilla.jpg"
+     },
+     {
+      "name": "Calle Jorge Manrique",
+      "lat": 42.011328,
+      "lon": -4.536388
+     },
+     {
+      "name": "Calle Gil de Fuentes",
+      "lat": 42.011365,
+      "lon": -4.535644
+     },
+     {
+      "name": "Plaza Isabel la Católica",
+      "lat": 42.009593,
+      "lon": -4.534032
+     },
+     {
+      "name": "Calle Don Sancho",
+      "lat": 42.00959,
+      "lon": -4.532964
+     },
+     {
+      "name": "Calle Burgos",
+      "lat": 42.009817,
+      "lon": -4.53159
+     },
+     {
+      "name": "Plaza San Lázaro",
+      "lat": 42.009659,
+      "lon": -4.530052
+     },
+     {
+      "name": "Calle Empedrada",
+      "lat": 42.008445,
+      "lon": -4.52979
+     },
+     {
+      "name": "Calle San Bernardo",
+      "lat": 42.007773,
+      "lon": -4.531127
+     },
+     {
+      "name": "Calle Mayor Principal",
+      "lat": 42.007349,
+      "lon": -4.532017
+     },
+     {
+      "name": "Calle Ignacio Martínez de Azcoitia",
+      "lat": 42.011181,
+      "lon": -4.533548
+     },
+     {
+      "name": "Calle Lope de Vega",
+      "lat": 42.012058,
+      "lon": -4.530904
+     },
+     {
+      "name": "Entrada triunfal · Capilla del Santo Sepulcro",
+      "lat": 42.013167,
+      "lon": -4.531686,
+      "scheduled": "2027-03-21T14:30:00+01:00",
+      "poi": true,
+      "info": "Uno de los momentos más especiales: la entrada en la Capilla del Santo Sepulcro, donde todos los cofrades baten sus palmas al paso de la imagen mientras se canta el Hosanna."
+     }
+    ]
+   }
+  },
+  {
+   "id": "quinta-angustia",
+   "meta": {
+    "name": "Quinta Angustia · Recuerdo y Perdón",
+    "description": "Madrugada de Jueves a Viernes Santo. Procesión en absoluto silencio, quebrado solo por el toque seco del tambor que marca el ritmo de los cargadores y por el coro de monjes que, en tono gregoriano, acompaña a la Quinta Angustia (Antonio de Amusco, 1607), recordando el origen franciscano de la Cofradía. También procesiona el Santísimo Cristo del Perdón (Miguel Ángel Rojo, 2003).",
+    "startsAt": "2027-03-26T00:00:00+01:00",
+    "status": "scheduled"
+   },
+   "route": {
+    "path": [
+     {
+      "lat": 42.013167,
+      "lon": -4.531686
+     },
+     {
+      "lat": 42.012058,
+      "lon": -4.530904
+     },
+     {
+      "lat": 42.011666,
+      "lon": -4.532056
+     },
+     {
+      "lat": 42.011254,
+      "lon": -4.533319
+     },
+     {
+      "lat": 42.011181,
+      "lon": -4.533548
+     },
+     {
+      "lat": 42.010251,
+      "lon": -4.53322
+     },
+     {
+      "lat": 42.00959,
+      "lon": -4.532964
+     },
+     {
+      "lat": 42.009775,
+      "lon": -4.531869
+     },
+     {
+      "lat": 42.009817,
+      "lon": -4.53159
+     },
+     {
+      "lat": 42.010559,
+      "lon": -4.532015
+     },
+     {
+      "lat": 42.010589,
+      "lon": -4.532114
+     },
+     {
+      "lat": 42.010536,
+      "lon": -4.53231
+     },
+     {
+      "lat": 42.011089,
+      "lon": -4.532647
+     },
+     {
+      "lat": 42.011076,
+      "lon": -4.532693
+     },
+     {
+      "lat": 42.011066,
+      "lon": -4.532704
+     },
+     {
+      "lat": 42.01129,
+      "lon": -4.532822
+     },
+     {
+      "lat": 42.011306,
+      "lon": -4.532799
+     },
+     {
+      "lat": 42.011405,
+      "lon": -4.532848
+     },
+     {
+      "lat": 42.011909,
+      "lon": -4.531339
+     },
+     {
+      "lat": 42.012058,
+      "lon": -4.530904
+     },
+     {
+      "lat": 42.013167,
+      "lon": -4.531686
+     }
+    ],
+    "waypoints": [
+     {
+      "name": "Promesa del Silencio · Capilla del Santo Sepulcro",
+      "lat": 42.013167,
+      "lon": -4.531686,
+      "scheduled": "2027-03-26T00:00:00+01:00",
+      "poi": true,
+      "info": "Salida desde la Capilla del Santo Sepulcro con la Promesa del Silencio. Acompañan el coro de la «Quinta Angustia» y el coro «Te Deum Chorus».",
+      "img": "img/pasos/quinta-angustia.jpg"
+     },
+     {
+      "name": "Calle Ignacio Martínez de Azcoitia",
+      "lat": 42.012058,
+      "lon": -4.530904
+     },
+     {
+      "name": "Homenaje a nuestros mayores · Residencia de San Francisco",
+      "lat": 42.011181,
+      "lon": -4.533548,
+      "scheduled": "2027-03-26T00:15:00+01:00",
+      "poi": true,
+      "info": "Homenaje a los mayores ante la Residencia de San Francisco. (Ubicación aproximada.)"
+     },
+     {
+      "name": "Calle Don Sancho",
+      "lat": 42.00959,
+      "lon": -4.532964
+     },
+     {
+      "name": "Calle Joaquín Costa",
+      "lat": 42.009817,
+      "lon": -4.53159
+     },
+     {
+      "name": "Plazuela de la Sal",
+      "lat": 42.010559,
+      "lon": -4.532015
+     },
+     {
+      "name": "Acto penitencial «Recuerdo y Perdón» · Plaza de San Francisco",
+      "lat": 42.011066,
+      "lon": -4.532704,
+      "scheduled": "2027-03-26T01:15:00+01:00",
+      "poi": true,
+      "info": "El momento más emotivo: bajo la única luz de un gran círculo de velas que rodean una Cruz desnuda, se recuerda a quienes partieron con el Señor. Los cofrades colocan una vela por un ser querido mientras se menciona su nombre."
+     },
+     {
+      "name": "Calle Ignacio Martínez de Azcoitia",
+      "lat": 42.011405,
+      "lon": -4.532848
+     },
+     {
+      "name": "Rezo de la Salve popular · Capilla del Santo Sepulcro",
+      "lat": 42.013167,
+      "lon": -4.531686,
+      "scheduled": "2027-03-26T02:15:00+01:00",
+      "poi": true,
+      "info": "Llegada a la Capilla del Santo Sepulcro y rezo de la Salve popular."
+     }
+    ]
+   }
+  },
+  {
+   "id": "santo-entierro",
+   "meta": {
+    "name": "Santo Entierro",
+    "description": "Viernes Santo. A las 19:30, en la Plaza de la Inmaculada, la Función del Descendimiento: una comitiva de monjes realiza el desenclavo y descendimiento de Cristo ante el pueblo en silencio. Después se abren las puertas de la Seo y comienza la procesión, una catequesis en la calle que repasa desde la muerte de Jesús en la Cruz hasta que es puesto en el Sepulcro. Cierra la comitiva la Virgen de los Siete Dolores (Vicente Espinet, 1906), «la Virgen de los Siete Cuchillos».",
+    "startsAt": "2027-03-26T20:00:00+01:00",
+    "status": "scheduled"
+   },
+   "route": {
+    "path": [
+     {
+      "lat": 42.011216,
+      "lon": -4.537353
+     },
+     {
+      "lat": 42.01022,
+      "lon": -4.536663
+     },
+     {
+      "lat": 42.010112,
+      "lon": -4.53664
+     },
+     {
+      "lat": 42.010041,
+      "lon": -4.536655
+     },
+     {
+      "lat": 42.009957,
+      "lon": -4.536703
+     },
+     {
+      "lat": 42.00985,
+      "lon": -4.536233
+     },
+     {
+      "lat": 42.009781,
+      "lon": -4.535667
+     },
+     {
+      "lat": 42.009751,
+      "lon": -4.535592
+     },
+     {
+      "lat": 42.009539,
+      "lon": -4.535281
+     },
+     {
+      "lat": 42.009933,
+      "lon": -4.534742
+     },
+     {
+      "lat": 42.009541,
+      "lon": -4.533919
+     },
+     {
+      "lat": 42.009515,
+      "lon": -4.53382
+     },
+     {
+      "lat": 42.00959,
+      "lon": -4.532964
+     },
+     {
+      "lat": 42.009775,
+      "lon": -4.531869
+     },
+     {
+      "lat": 42.009817,
+      "lon": -4.53159
+     },
+     {
+      "lat": 42.009693,
+      "lon": -4.530605
+     },
+     {
+      "lat": 42.009659,
+      "lon": -4.530052
+     },
+     {
+      "lat": 42.009234,
+      "lon": -4.530049
+     },
+     {
+      "lat": 42.009132,
+      "lon": -4.529952
+     },
+     {
+      "lat": 42.008445,
+      "lon": -4.52979
+     },
+     {
+      "lat": 42.007896,
+      "lon": -4.530933
+     },
+     {
+      "lat": 42.007805,
+      "lon": -4.531128
+     },
+     {
+      "lat": 42.007773,
+      "lon": -4.531127
+     },
+     {
+      "lat": 42.007349,
+      "lon": -4.532017
+     },
+     {
+      "lat": 42.00794,
+      "lon": -4.532582
+     },
+     {
+      "lat": 42.008096,
+      "lon": -4.532681
+     },
+     {
+      "lat": 42.008466,
+      "lon": -4.532683
+     },
+     {
+      "lat": 42.009152,
+      "lon": -4.532782
+     },
+     {
+      "lat": 42.01007,
+      "lon": -4.53315
+     },
+     {
+      "lat": 42.011181,
+      "lon": -4.533548
+     },
+     {
+      "lat": 42.011254,
+      "lon": -4.533319
+     },
+     {
+      "lat": 42.010931,
+      "lon": -4.533145
+     },
+     {
+      "lat": 42.011254,
+      "lon": -4.533319
+     },
+     {
+      "lat": 42.01158,
+      "lon": -4.532309
+     },
+     {
+      "lat": 42.011909,
+      "lon": -4.531339
+     },
+     {
+      "lat": 42.012058,
+      "lon": -4.530904
+     },
+     {
+      "lat": 42.013167,
+      "lon": -4.531686
+     }
+    ],
+    "waypoints": [
+     {
+      "name": "Descendimiento y salida · Catedral",
+      "lat": 42.011216,
+      "lon": -4.537353,
+      "scheduled": "2027-03-26T20:00:00+01:00",
+      "poi": true,
+      "info": "19:30 Función del Descendimiento en la Plaza de la Inmaculada (Cristo del Desenclavo, Miguel Ángel Rojo, 2003). A las 20:00 sale la procesión desde la Catedral, con la Camerata Vocal Bella Desconocida. Pasos: Stmo. Cristo del Perdón, Stmo. Cristo de la Misericordia, El Calvario, N. P. Jesús Crucificado y N. M. Dolorosa, Descendimiento de Jesús, Stma. Virgen de la Piedad, N. S. de la Soledad, Santo Sepulcro y Virgen de los Siete Dolores.",
+      "img": "img/pasos/descendimiento.jpg"
+     },
+     {
+      "name": "San Pedro",
+      "lat": 42.01022,
+      "lon": -4.536663
+     },
+     {
+      "name": "Calle Árbol del Paraíso",
+      "lat": 42.009957,
+      "lon": -4.536703
+     },
+     {
+      "name": "Calle San Marcos",
+      "lat": 42.009539,
+      "lon": -4.535281
+     },
+     {
+      "name": "Calle Gil de Fuentes",
+      "lat": 42.009933,
+      "lon": -4.534742
+     },
+     {
+      "name": "Calle La Cestilla",
+      "lat": 42.009541,
+      "lon": -4.533919
+     },
+     {
+      "name": "Calle Don Sancho",
+      "lat": 42.00959,
+      "lon": -4.532964
+     },
+     {
+      "name": "Calle Burgos",
+      "lat": 42.009817,
+      "lon": -4.53159
+     },
+     {
+      "name": "Plaza San Lázaro",
+      "lat": 42.009659,
+      "lon": -4.530052
+     },
+     {
+      "name": "Calle Empedrada",
+      "lat": 42.008445,
+      "lon": -4.52979
+     },
+     {
+      "name": "Calle San Bernardo",
+      "lat": 42.007773,
+      "lon": -4.531127
+     },
+     {
+      "name": "Calle Mayor Principal",
+      "lat": 42.007349,
+      "lon": -4.532017
+     },
+     {
+      "name": "Calle Ignacio Martínez de Azcoitia",
+      "lat": 42.011181,
+      "lon": -4.533548
+     },
+     {
+      "name": "Encuentro de la Virgen Dolorosa con el Cristo Yacente · Plaza Mayor",
+      "lat": 42.010931,
+      "lon": -4.533145,
+      "scheduled": "2027-03-26T22:30:00+01:00",
+      "poi": true,
+      "info": "Encuentro de la Virgen Dolorosa con el Cristo Yacente en la Plaza Mayor, con Gonzalo Aparicio Cordón y Alfonso Asensio Bartolomé. Después, la Real Cofradía del Santo Sepulcro continúa por Travesía de Secretario Vázquez, Martínez de Azcoitia y Lope de Vega."
+     },
+     {
+      "name": "Calle Lope de Vega",
+      "lat": 42.012058,
+      "lon": -4.530904
+     },
+     {
+      "name": "Rezo de la Salve popular · Capilla del Santo Sepulcro",
+      "lat": 42.013167,
+      "lon": -4.531686,
+      "scheduled": "2027-03-26T23:00:00+01:00",
+      "poi": true,
+      "info": "Llegada a la Capilla del Santo Sepulcro y rezo de la Salve popular. El Santo Sepulcro va acompañado por la Banda Sinfónica de Cigales y la Dolorosa por la Banda Municipal de Música de Palencia."
+     }
+    ]
+   }
+  }
+ ]
+}

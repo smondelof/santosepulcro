@@ -18,6 +18,12 @@ export interface Waypoint extends LatLon {
   name: string;
   /** Hora prevista de paso, ISO 8601 (opcional). */
   scheduled?: string;
+  /** Punto de interés: se destaca en el mapa y abre una ficha al pulsarlo. */
+  poi?: boolean;
+  /** Texto de la ficha. */
+  info?: string;
+  /** Imagen de la ficha (ruta relativa a la web o URL https). */
+  img?: string;
 }
 
 export interface Route {
@@ -30,6 +36,8 @@ export type Status = "scheduled" | "live" | "paused" | "finished" | "cancelled";
 
 export interface Meta {
   name: string;
+  /** Texto sobre la procesión. */
+  description?: string;
   /** Hora prevista de salida, ISO 8601. */
   startsAt?: string;
   status: Status;
@@ -49,8 +57,13 @@ export interface WaypointEta {
   lon: number;
   along: number; // metros desde el inicio
   scheduled: number | null; // ms
+  /** La hora prevista es estimada (interpolada entre puntos con hora). */
+  approx: boolean;
   eta: number | null; // ms
   passed: boolean;
+  poi: boolean;
+  info?: string;
+  img?: string;
 }
 
 export interface Progress {
@@ -59,6 +72,7 @@ export interface Progress {
   offRoute: number; // distancia de la posición al trazado (m)
   speed: number | null; // velocidad media reciente sobre el trazado (m/s)
   delayMs: number | null; // retraso respecto al horario (+ = tarde)
+  plannedAlong: number | null; // dónde debería estar ahora según el horario (m)
   waypoints: WaypointEta[];
 }
 

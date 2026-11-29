@@ -29,7 +29,7 @@
     <section class="card">
       <div class="row between">
         <h2>Procesiones</h2>
-        <button id="newp" class="ghost">+ Nueva</button>
+        <div class="row"><button id="import-ss" class="ghost">Cargar Semana Santa</button><button id="newp" class="ghost">+ Nueva</button></div>
       </div>
       <form id="newpf" class="row wrap" hidden>
         <input id="np-name" placeholder="Nombre (p. ej. Santo Entierro 2027)" required>
@@ -51,6 +51,7 @@
       <section id="t-datos" class="card tab">
         <label>Nombre <input id="m-name"></label>
         <label>Salida prevista <input id="m-start" type="datetime-local"></label>
+        <label>Descripción <textarea id="m-desc" rows="4" maxlength="3000"></textarea></label>
         <div class="lbl">Estado</div>
         <div id="m-status" class="seg">
           <button data-s="scheduled">Programada</button>
@@ -79,7 +80,7 @@
         <div id="rmap"></div>
         <p class="hint" id="r-len"></p>
         <h3>Puntos destacados y hora prevista</h3>
-        <table class="wpt"><thead><tr><th>Nombre</th><th>Hora</th><th></th></tr></thead><tbody id="wpl"></tbody></table>
+        <table class="wpt"><thead><tr><th>Nombre</th><th>Hora</th><th title="Punto de interés">✚</th><th>Información</th><th></th></tr></thead><tbody id="wpl"></tbody></table>
         <p class="hint">Con al menos dos horas puestas, la web calcula el retraso real y la hora estimada de paso por cada punto.</p>
         <div class="row"><button id="r-save">Guardar recorrido</button><span id="r-dirty" class="warn" hidden>Hay cambios sin guardar</span></div>
       </section>
