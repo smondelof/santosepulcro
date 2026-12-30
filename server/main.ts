@@ -11,14 +11,18 @@ import * as V from "./src/validate.ts";
  *   GET  /api/p/:id/state               estado actual (posición, avance, horarios, avisos)
  *   GET  /api/p/:id/route               trazado y puntos destacados
  *   GET  /api/p/:id/track               rastro recorrido [[ts,lat,lon],...]
+ *   GET  /api/p/:id/photos              fotos del recorrido [{id,ts,lat,lon}], la más reciente primero
+ *   GET  /api/p/:id/photos/:phid        imagen JPEG (?thumb=1, miniatura)
  *   GET  /api/p/:id/ws                  WebSocket: mensajes {type:"state"} y {type:"route"}
  *  Emisor (Authorization: Bearer EMITTER_TOKEN)
  *   POST /api/p/:id/positions           una posición o un lote [{lat,lon,ts,acc,...}]
  *   POST /api/p/:id/notices             aviso {text, level} (también con ADMIN_TOKEN)
+ *   POST /api/p/:id/photos              {id, ts, lat, lon, full, thumb} (JPEG en base64)
  *  Administración (Authorization: Bearer ADMIN_TOKEN)
  *   PUT    /api/p/:id/meta              {name, startsAt, status, hidden}
  *   PUT    /api/p/:id/route             {path:[{lat,lon}], waypoints:[{id,name,lat,lon,scheduled}]}
  *   DELETE /api/p/:id/notices/:nid
+ *   DELETE /api/p/:id/photos/:phid
  *   POST   /api/p/:id/reset             borra el rastro GPS
  *   GET    /api/admin-check             comprueba la clave
  */
@@ -89,6 +93,15 @@ async function route(req: Request, url: URL): Promise<Response> {
       const step = Number(url.searchParams.get("step") ?? 15);
       return json(await store.getTrack(id, Number.isFinite(step) ? step : 15), 200, { "Cache-Control": "no-store" });
     }
+    case "GET photos":
+      return json(await store.getPhotos(id), 200, { "Cache-Control": "no-store" });
+    case "GET photos/:sub": {
+      const img = V.PHOTO_RE.test(sub!) ? await store.getPhotoImage(id, sub!, url.searchParams.has("thumb")) : null;
+      if (!img) throw new HttpError(404, "Foto no encontrada");
+      return new Response(img, {
+        headers: { "Content-Type": "image/jpeg", "Cache-Control": "public, max-age=86400", "X-Content-Type-Options": "nosniff" },
+      });
+    }
     case "GET ws": {
       if (req.headers.get("upgrade")?.toLowerCase() !== "websocket") throw new HttpError(426, "Se esperaba WebSocket");
       const { socket, response } = Deno.upgradeWebSocket(req, { idleTimeout: 60 });
@@ -107,6 +120,13 @@ async function route(req: Request, url: URL): Promise<Response> {
       auth(req, env("EMITTER_TOKEN"));
       return json({ ok: true, ...(await store.addPositions(id, V.positions(await readJson(req)))) });
 
+    case "POST photos": {
+      auth(req, env("EMITTER_TOKEN"));
+      const photo = V.photo(await readJson(req));
+      if (!(await store.addPhoto(id, photo))) throw new HttpError(409, `Límite de ${V.MAX_PHOTOS} fotos alcanzado`);
+      return json({ ok: true }, 201);
+    }
+
     case "PUT meta":
       auth(req, env("ADMIN_TOKEN"));
       return json(await store.setMeta(id, await readJson(req)));
@@ -120,6 +140,10 @@ async function route(req: Request, url: URL): Promise<Response> {
     case "DELETE notices/:sub":
       auth(req, env("ADMIN_TOKEN"));
       if (!(await store.deleteNotice(id, sub!))) throw new HttpError(404, "Aviso no encontrado");
+      return json({ ok: true });
+    case "DELETE photos/:sub":
+      auth(req, env("ADMIN_TOKEN"));
+      if (!(await store.deletePhoto(id, sub!))) throw new HttpError(404, "Foto no encontrada");
       return json({ ok: true });
     case "POST reset":
       auth(req, env("ADMIN_TOKEN"));

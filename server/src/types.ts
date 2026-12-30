@@ -52,6 +52,20 @@ export interface Notice {
   createdAt: number;
 }
 
+/** Foto del recorrido hecha por el emisor. */
+export interface Photo {
+  id: string;
+  ts: number; // momento de la foto (ms)
+  lat?: number;
+  lon?: number;
+}
+
+/** Foto con sus imágenes JPEG: la completa y la miniatura. */
+export interface PhotoUpload extends Photo {
+  full: Uint8Array;
+  thumb: Uint8Array;
+}
+
 export interface WaypointEta {
   id: string;
   name: string;
@@ -84,6 +98,8 @@ export interface PublicState {
   position: Position | null;
   progress: Progress | null;
   notices: Notice[];
+  /** Cambia cuando se añade o se quita una foto; la web pide entonces la lista. */
+  photosVer: string;
   /** El emisor se considera desconectado si no envía en este tiempo. */
   stale: boolean;
   serverTime: number;

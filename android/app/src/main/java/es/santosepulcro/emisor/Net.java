@@ -17,12 +17,16 @@ final class Net {
     }
 
     static Result request(String method, String url, String token, String json) {
+        return request(method, url, token, json, 15000);
+    }
+
+    static Result request(String method, String url, String token, String json, int readTimeoutMs) {
         HttpURLConnection c = null;
         try {
             c = (HttpURLConnection) new URL(url).openConnection();
             c.setRequestMethod(method);
             c.setConnectTimeout(10000);
-            c.setReadTimeout(15000);
+            c.setReadTimeout(readTimeoutMs);
             c.setRequestProperty("Accept", "application/json");
             if (token != null && !token.isEmpty()) c.setRequestProperty("Authorization", "Bearer " + token);
             if (json != null) {

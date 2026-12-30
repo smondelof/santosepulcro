@@ -95,6 +95,7 @@
     renderNotices(state.notices);
     fillNotify(notify);
     renderEmitter(state);
+    if (!$('t-fotos').hidden) loadPhotos();
     $('editor').hidden = false;
     $('plist').querySelectorAll('.pitem').forEach((b) => b.classList.toggle('on', b.dataset.id === id));
     $('m-view').href = `../?p=${encodeURIComponent(id)}`;
@@ -104,6 +105,7 @@
   document.querySelectorAll('.tabs button').forEach((b) => (b.onclick = () => {
     document.querySelectorAll('.tabs button').forEach((x) => x.classList.toggle('on', x === b));
     document.querySelectorAll('.tab').forEach((t) => (t.hidden = t.id !== b.dataset.tab));
+    if (b.dataset.tab === 't-fotos') loadPhotos();
     if (b.dataset.tab === 't-ruta') setTimeout(() => { map.invalidateSize(); fitRoute(); }, 50);
   }));
 
@@ -345,6 +347,25 @@
       everyMin: +$('nt-every').value, points: $('nt-points').value, pointsLeadMin: +$('nt-lead').value, statusChanges: $('nt-status').checked,
     }));
     toast('Notificaciones guardadas');
+  });
+
+  // ---------- fotos ----------
+  const loadPhotos = run(async () => {
+    const id = pid;
+    $('phl').innerHTML = '';
+    const list = await api('GET', `p/${id}/photos`);
+    if (id !== pid) return;
+    const fmt = (t) => new Date(t).toLocaleString('es-ES', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+    $('phl').innerHTML = list.map((p) => {
+      const url = `${API}p/${id}/photos/${encodeURIComponent(p.id)}`;
+      return `<figure><a href="${esc(url)}" target="_blank"><img src="${esc(url)}?thumb=1" alt="" loading="lazy"></a><figcaption>${fmt(p.ts)}</figcaption><button class="ghost" data-id="${esc(p.id)}">Quitar</button></figure>`;
+    }).join('') || '<p class="hint">Todavía no hay fotos.</p>';
+    $('phl').querySelectorAll('button[data-id]').forEach((b) => (b.onclick = run(async () => {
+      if (!confirm('¿Quitar esta foto? Se borra del servidor.')) return;
+      await api('DELETE', `p/${id}/photos/${b.dataset.id}`);
+      toast('Foto quitada');
+      loadPhotos();
+    })));
   });
 
   // ---------- emisor ----------

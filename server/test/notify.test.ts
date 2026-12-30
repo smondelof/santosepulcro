@@ -11,7 +11,7 @@ const st = (status: Status, now: number, extra: Partial<PublicState> = {}): Publ
     { id: "w1", name: "Catedral", lat: 0, lon: 0, along: 100, scheduled: null, approx: false, eta: now + 8 * MIN, passed: false, poi: true },
     { id: "w2", name: "Calle Mayor", lat: 0, lon: 0, along: 200, scheduled: null, approx: false, eta: now + 9 * MIN, passed: false, poi: false },
   ] },
-  notices: [], stale: false, serverTime: now, ...extra,
+  notices: [], photosVer: "0-0", stale: false, serverTime: now, ...extra,
 });
 const cfg = (c: Partial<NotifyConfig>): NotifyConfig => ({ ...DEFAULT_NOTIFY, ...c });
 
