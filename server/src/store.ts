@@ -1,6 +1,7 @@
 // Almacenamiento en Deno KV y tiempo real entre instancias (kv.watch).
 import { computeProgress, cumulative, project, type TrackSample } from "./geo.ts";
 import type { LatLon, Meta, Notice, Position, PublicState, Route, Waypoint } from "./types.ts";
+import type { IndexEntry } from "./summary.ts";
 import * as V from "./validate.ts";
 
 const STALE_MS = 2 * 60_000; // sin datos del emisor en 2 min => "sin señal"
@@ -9,13 +10,6 @@ const MAX_ACC = 150; // posiciones con peor precisión no mueven el paso
 const CHUNK = 1000; // puntos del trazado por clave (límite de 64 KiB por valor)
 
 type StoredPos = Position & { along: number | null };
-
-export interface IndexEntry {
-  id: string;
-  name: string;
-  status: Meta["status"];
-  startsAt?: string;
-}
 
 export class Store {
   constructor(private kv: Deno.Kv) {}
@@ -119,7 +113,7 @@ export class Store {
   async setMeta(id: string, patch: unknown): Promise<Meta> {
     const meta = V.meta(patch, await this.getMeta(id));
     await this.kv.set(["p", id, "meta"], meta);
-    await this.indexUpsert({ id, name: meta.name, status: meta.status, startsAt: meta.startsAt });
+    await this.indexUpsert({ id, name: meta.name, status: meta.status, startsAt: meta.startsAt, hidden: meta.hidden });
     await this.bump(id);
     return meta;
   }
@@ -179,9 +173,8 @@ export class Store {
 
   // ---------- índice ----------
 
-  async indexGet(): Promise<{ active: string | null; list: IndexEntry[] }> {
-    const [a, l] = await this.kv.getMany<[string, IndexEntry[]]>([["index", "active"], ["index", "list"]]);
-    return { active: a.value ?? null, list: l.value ?? [] };
+  async indexGet(): Promise<IndexEntry[]> {
+    return (await this.kv.get<IndexEntry[]>(["index", "list"])).value ?? [];
   }
 
   private async indexUpsert(e: IndexEntry): Promise<void> {
@@ -189,11 +182,6 @@ export class Store {
     list.push(e);
     list.sort((a, b) => (a.startsAt ?? "").localeCompare(b.startsAt ?? "") || a.id.localeCompare(b.id));
     await this.kv.set(["index", "list"], list);
-  }
-
-  async indexSetActive(id: string | null): Promise<void> {
-    if (id === null) await this.kv.delete(["index", "active"]);
-    else await this.kv.set(["index", "active"], id);
   }
 
   // ---------- tiempo real ----------

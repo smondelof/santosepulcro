@@ -34,11 +34,12 @@ deno task test    # pruebas del cálculo de avance y ETA
 
 Referencia completa en la cabecera de `main.ts`. Resumen:
 
-- **Público:** `GET /api/processions`, `GET /api/p/:id/state`, `/route`, `/track`, WebSocket en `/api/p/:id/ws`.
+- **Público:** `GET /api/processions`, `GET /api/overview` (todas las visibles a la vez), `GET /api/p/:id/state`, `/route`, `/track`, WebSocket en `/api/p/:id/ws`.
 - **Emisor** (`Authorization: Bearer EMITTER_TOKEN`): `POST /api/p/:id/positions` con una posición
   `{lat, lon, ts, acc, speed, heading, battery}` o un lote (lo acumulado sin cobertura).
 - **Administración** (`Authorization: Bearer ADMIN_TOKEN`): `PUT /meta`, `PUT /route`,
-  `POST /notices`, `DELETE /notices/:nid`, `POST /reset`, `PUT /api/active`.
+  `POST /notices`, `DELETE /notices/:nid`, `POST /reset`.
+  Con `hidden: true` en `/meta`, la procesión no sale en el mapa general.
 
 ## Horas estimadas
 

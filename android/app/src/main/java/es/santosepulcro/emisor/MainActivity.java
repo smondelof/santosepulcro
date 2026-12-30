@@ -69,7 +69,7 @@ public class MainActivity extends Activity {
         interval.setAdapter(adapter(iv));
         for (int i = 0; i < INTERVALS.length; i++) if (INTERVALS[i] == prefs.intervalSec()) interval.setSelection(i);
 
-        if (!prefs.procession().isEmpty()) { ids.add(prefs.procession()); names.add(prefs.procession()); }
+        if (!prefs.procession().isEmpty()) { ids.add(prefs.procession()); names.add(prefs.processionName()); }
         procession.setAdapter(adapter(names));
 
         toggle.setOnClickListener(v -> onToggle());
@@ -104,8 +104,10 @@ public class MainActivity extends Activity {
 
     private void saveForm() {
         int pos = procession.getSelectedItemPosition();
-        String pid = pos >= 0 && pos < ids.size() ? ids.get(pos) : "";
-        prefs.save(server.getText().toString().trim(), token.getText().toString().trim(), pid,
+        boolean valid = pos >= 0 && pos < ids.size();
+        String pid = valid ? ids.get(pos) : "";
+        String name = valid ? names.get(pos) : "";
+        prefs.save(server.getText().toString().trim(), token.getText().toString().trim(), pid, name,
                 INTERVALS[Math.max(0, interval.getSelectedItemPosition())]);
     }
 
@@ -177,15 +179,18 @@ public class MainActivity extends Activity {
                 try {
                     JSONObject o = new JSONObject(r.body);
                     JSONArray list = o.getJSONArray("list");
-                    String active = o.optString("active", "");
-                    String keep = prefs.procession().isEmpty() ? active : prefs.procession();
+                    String keep = prefs.procession();
                     ids.clear(); names.clear();
                     int sel = 0;
+                    boolean found = false;
+                    for (int i = 0; i < list.length(); i++) found |= list.getJSONObject(i).getString("id").equals(keep);
+                    // Con varias procesiones hay que elegir a propósito, para no emitir en la de otro.
+                    if (!found && list.length() > 1) { ids.add(""); names.add("Elige la procesión…"); }
                     for (int i = 0; i < list.length(); i++) {
                         JSONObject p = list.getJSONObject(i);
                         ids.add(p.getString("id"));
-                        names.add(p.getString("name") + (p.getString("id").equals(active) ? "  (en la web)" : ""));
-                        if (p.getString("id").equals(keep)) sel = i;
+                        names.add(p.getString("name"));
+                        if (p.getString("id").equals(keep)) sel = ids.size() - 1;
                     }
                     procession.setAdapter(adapter(names));
                     if (!ids.isEmpty()) procession.setSelection(sel);

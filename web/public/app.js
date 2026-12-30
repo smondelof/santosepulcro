@@ -1,5 +1,5 @@
 'use strict';
-// Web pública: muestra en directo por dónde va la procesión.
+// Web pública: muestra todas las procesiones en el mapa y permite seguir una en directo.
 (() => {
   const API = new URL('api/', document.baseURI).href;
   const TZ = 'Europe/Madrid';
@@ -65,7 +65,7 @@
   const realLine = L.polyline([], { color: '#a3222a', weight: 5, opacity: 0.95 }).addTo(map);
   let planMarker = null, track = [];
   const wpLayer = L.layerGroup().addTo(map);
-  const pasoIcon = (lost) => L.divIcon({ className: '', html: `<div class="paso${lost ? ' lost' : ''}"></div>`, iconSize: [26, 26], iconAnchor: [13, 13] });
+  const pasoIcon = (lost, color) => L.divIcon({ className: '', html: `<div class="paso${lost ? ' lost' : ''}"${color && !lost ? ` style="background:${color}"` : ''}></div>`, iconSize: [26, 26], iconAnchor: [13, 13] });
   let pasoMarker = null, meMarker = null, meLine = null;
   map.on('dragstart', () => setFollow(false));
 
@@ -81,7 +81,7 @@
     $('btn-follow').classList.toggle('on', v);
     if (v && state?.position) map.panTo([state.position.lat, state.position.lon]);
   }
-  $('btn-follow').onclick = () => setFollow(true);
+  $('btn-follow').onclick = () => { if (pid) setFollow(true); else { ovFitted = false; renderOverview(); } };
 
   // ---------- datos ----------
   async function getJSON(path) {
@@ -90,38 +90,142 @@
     return r.json();
   }
 
-  async function loadIndex() {
-    try {
-      const idx = await getJSON('processions');
-      if (!pid) pid = idx.active || idx.list[0]?.id || null;
-      const sel = $('psel');
-      if (idx.list.length > 1) {
-        sel.innerHTML = idx.list.map((p) => `<option value="${esc(p.id)}"${p.id === pid ? ' selected' : ''}>${esc(p.name)}</option>`).join('');
-        sel.hidden = false;
-        sel.onchange = () => switchTo(sel.value);
-      }
-    } catch { /* sin conexión: se usa lo que haya en la URL */ }
-  }
-
   async function loadRoute() {
-    route = await getJSON(`p/${pid}/route`);
+    const id = pid;
+    const r = await getJSON(`p/${id}/route`);
+    const t = await getJSON(`p/${id}/track?step=10`).catch(() => []);
+    if (id !== pid) return; // se ha elegido otra mientras cargaba
+    route = r;
     cum = route.path.length > 1 ? cumulative(route.path) : null;
     const ll = route.path.map((p) => [p.lat, p.lon]);
     routeLine.setLatLngs(ll);
     if (ll.length > 1 && !state?.position) fit(routeLine.getBounds());
-    try {
-      track = (await getJSON(`p/${pid}/track?step=10`)).map(([ts, lat, lon]) => ({ ts, lat, lon }));
-    } catch { track = []; }
+    track = t.map(([ts, lat, lon]) => ({ ts, lat, lon }));
     realLine.setLatLngs(track.map((p) => [p.lat, p.lon]));
   }
 
-  async function switchTo(id) {
-    pid = id;
-    history.replaceState(null, '', `?p=${encodeURIComponent(id)}`);
-    state = null; follow = true;
-    closeWS();
-    await start();
+  // ---------- todas las procesiones a la vez ----------
+  const COLORS = ['#a3222a', '#2a5fa3', '#2e7d4f', '#8a4fa3', '#c26a12', '#0f7c80'];
+  const ORDER = { live: 0, paused: 1, scheduled: 2, finished: 3, cancelled: 4 };
+  const ovLayer = L.layerGroup();
+  const ovItems = new Map(); // id -> { color, path, line, marker }
+  let ovList = null, ovFitted = false;
+
+  const moving = (p) => p.status === 'live' || p.status === 'paused';
+  const longDate = (iso) => new Date(iso).toLocaleString('es-ES', { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit', timeZone: TZ });
+
+  async function loadOverview() {
+    ovList = (await getJSON('overview')).list;
+    ovList.forEach((p) => { if (!ovItems.has(p.id)) ovItems.set(p.id, { color: COLORS[ovItems.size % COLORS.length] }); });
+    $('btn-all').hidden = !pid || !ovList.some((p) => p.id !== pid);
+    if (!pid) renderOverview();
   }
+
+  /** Los trazados cambian poco: se piden una vez al entrar en el mapa general. */
+  async function loadOverviewRoutes() {
+    await Promise.all((ovList || []).map(async (p) => {
+      const it = ovItems.get(p.id);
+      if (it.path) return;
+      const r = await getJSON(`p/${p.id}/route`).catch(() => null);
+      if (r?.path.length > 1) it.path = r.path.map((q) => [q.lat, q.lon]);
+    }));
+    if (!pid) renderOverview();
+  }
+
+  function renderOverview() {
+    if (!ovList) return;
+    document.title = 'Santo Sepulcro · En directo';
+    const n = ovList.filter(moving).length;
+    $('pname').textContent = ovList.length ? 'Procesiones' : 'Sin procesiones';
+    $('status').textContent = n ? `${n} en directo` : 'Programadas';
+    $('status').className = `chip${n ? ' live' : ''}`;
+    $('status').hidden = !ovList.length;
+    if (!ovList.length) $('ov-list').innerHTML = '<p class="empty">No hay ninguna procesión publicada todavía.</p>';
+
+    ovLayer.clearLayers();
+    const all = [], active = [];
+    // Las que están en la calle se dibujan encima de las demás.
+    ovList.slice().sort((a, b) => moving(a) - moving(b)).forEach((p) => {
+      const it = ovItems.get(p.id), on = moving(p);
+      const pick = () => go(p.id);
+      const pos = on && p.position ? [p.position.lat, p.position.lon] : null;
+      if (it.path) {
+        L.polyline(it.path, { color: it.color, weight: on ? 6 : 4, opacity: on ? 0.9 : 0.5 }).bindTooltip(esc(p.name), { sticky: true }).on('click', pick).addTo(ovLayer);
+        all.push(...it.path);
+        if (on) active.push(...it.path);
+      }
+      if (pos) {
+        L.marker(pos, { icon: pasoIcon(p.stale, it.color), zIndexOffset: 1000, title: p.name })
+          .bindTooltip(esc(p.name), { permanent: true, direction: 'top', offset: [0, -14], className: 'ov-tip' }).on('click', pick).addTo(ovLayer);
+        all.push(pos); active.push(pos);
+      }
+    });
+    if (!ovFitted && all.length) {
+      ovFitted = ovList.every((p) => ovItems.get(p.id).path);
+      fit(L.latLngBounds(active.length ? active : all));
+    }
+
+    if (!ovList.length) return;
+    $('ov-list').innerHTML = ovList.slice()
+      .sort((a, b) => ORDER[a.status] - ORDER[b.status] || (a.startsAt || '9').localeCompare(b.startsAt || '9'))
+      .map((p) => {
+        const lost = p.status === 'live' && p.stale;
+        let line = '';
+        if (p.status === 'scheduled') line = p.startsAt ? longDate(p.startsAt) : 'Fecha por confirmar';
+        else if (moving(p)) {
+          line = !p.position ? 'Esperando la señal del paso…'
+            : p.next ? `Próximo: ${esc(p.next.name)}${p.next.eta ? ` · ${hhmm(p.next.eta)}` : ''}` : 'Llegando al final del recorrido';
+        }
+        return `<button class="ov-card" data-id="${esc(p.id)}">
+          <i style="background:${ovItems.get(p.id).color}"></i>
+          <span class="ov-main"><b>${esc(p.name)}</b>${line ? `<small>${line}</small>` : ''}${p.notice ? `<small class="ov-notice">⚠ ${esc(p.notice.text)}</small>` : ''}</span>
+          <span class="chip${lost ? ' lost' : p.status === 'live' ? ' live' : ''}">${lost ? 'Sin señal' : STATUS[p.status]}</span></button>`;
+      }).join('');
+    $('ov-list').querySelectorAll('.ov-card').forEach((b) => { b.onclick = () => go(b.dataset.id); });
+  }
+
+  // El mapa general se refresca cada 10 s; siguiendo una, basta con saber de vez en cuando si hay más.
+  let ovTicks = 0;
+  setInterval(() => {
+    if (document.visibilityState !== 'visible' || (pid && ++ovTicks % 6)) return;
+    loadOverview().then(() => { if (!pid) return loadOverviewRoutes(); }).catch(() => {});
+  }, 10000);
+
+  // ---------- cambiar de vista ----------
+  /** Sigue una procesión, o muestra todas si `id` es null. */
+  function go(id, push = true) {
+    if (push) history.pushState(null, '', id ? `?p=${encodeURIComponent(id)}` : './');
+    pid = id;
+    closeWS(); stopPolling();
+    state = route = cum = null; track = []; currentWps = [];
+    routeLine.setLatLngs([]); planLine.setLatLngs([]); realLine.setLatLngs([]);
+    wpLayer.clearLayers();
+    [pasoMarker, planMarker, meMarker, meLine].forEach((l) => l?.remove());
+    pasoMarker = planMarker = meMarker = meLine = me = null;
+    $('notices').innerHTML = ''; $('mine').hidden = true; $('poi').hidden = true;
+    $('wps').innerHTML = ''; $('now').innerHTML = '';
+    $('sheet').scrollTop = 0;
+    document.body.classList.toggle('overview', !id);
+    $('ov').hidden = !!id;
+    $('status').hidden = false;
+    $('btn-all').hidden = !id || !ovList?.some((p) => p.id !== id);
+    drawQr();
+    setFollow(!!id);
+    if (id) {
+      ovLayer.remove();
+      $('pname').textContent = ovList?.find((p) => p.id === id)?.name || 'Cargando…';
+      $('status').textContent = '…'; $('status').className = 'chip';
+      return start();
+    }
+    ovLayer.addTo(map);
+    ovFitted = false;
+    renderOverview();
+    return loadOverview().then(loadOverviewRoutes).catch(() => {
+      if (!pid && !ovList) $('ov-list').innerHTML = '<p class="empty">Sin conexión. Reintentando…</p>';
+    });
+  }
+  $('btn-all').onclick = () => go(null);
+  window.addEventListener('popstate', () => go(new URLSearchParams(location.search).get('p'), false));
 
   // ---------- tiempo real ----------
   function connectWS() {
@@ -140,7 +244,7 @@
       ws = null;
       startPolling();
       const wait = Math.min(30000, 1000 * 2 ** wsRetry++);
-      setTimeout(() => { if (!ws && document.visibilityState === 'visible') connectWS(); }, wait);
+      setTimeout(() => { if (!ws && pid && document.visibilityState === 'visible') connectWS(); }, wait);
     };
   }
   function closeWS() { if (ws) { ws.onclose = null; ws.close(); ws = null; } }
@@ -152,7 +256,8 @@
   // Mantiene viva la conexión a través de proxies móviles.
   setInterval(() => ws?.readyState === 1 && ws.send('ping'), 25000);
   document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState !== 'visible' || !pid) return;
+    if (document.visibilityState !== 'visible') return;
+    if (!pid) { loadOverview().catch(() => {}); return; }
     getJSON(`p/${pid}/state`).then(render).catch(() => {});
     if (!ws) connectWS();
   });
@@ -161,6 +266,7 @@
   const STATUS = { scheduled: 'Programada', live: 'En directo', paused: 'Detenida', finished: 'Finalizada', cancelled: 'Suspendida' };
 
   function render(s) {
+    if (!pid || (s.id && s.id !== pid)) return; // respuesta tardía de otra procesión
     state = s;
     document.title = `${s.meta.name} · En directo`;
     $('pname').textContent = s.meta.name;
@@ -173,10 +279,10 @@
     // Solo el aviso más reciente; al tocarlo se oculta hasta que llegue otro nuevo.
     const n = s.notices[0];
     let seen = null;
-    try { seen = localStorage.getItem('ss-notice'); } catch {}
+    try { seen = localStorage.getItem(`ss-notice-${pid}`); } catch {}
     $('notices').innerHTML = n && n.id !== seen ? `<div class="notice ${n.level}" role="button" title="Toca para ocultar">${esc(n.text)}</div>` : '';
     const el = $('notices').firstChild;
-    if (el) el.onclick = () => { try { localStorage.setItem('ss-notice', n.id); } catch {} el.remove(); };
+    if (el) el.onclick = () => { try { localStorage.setItem(`ss-notice-${s.id}`, n.id); } catch {} el.remove(); };
 
     const pr = s.progress;
     // Posición del paso
@@ -357,7 +463,8 @@
   // ---------- QR para el móvil ----------
   // En el ordenador se muestra un QR de esta misma página para abrir el mapa en el móvil.
   const isMobile = matchMedia('(pointer: coarse)').matches || /android|iphone|ipad|ipod/i.test(navigator.userAgent);
-  if (!isMobile && window.qrcode) {
+  function drawQr() {
+    if (isMobile || !window.qrcode) return;
     const u = new URL(location.href);
     u.searchParams.delete('src');
     u.searchParams.set('src', 'qr-pc');
@@ -418,19 +525,20 @@
 
   // ---------- arranque ----------
   async function start() {
-    if (!pid) {
-      $('pname').textContent = 'Sin procesiones activas';
-      $('now').innerHTML = '<span class="big">No hay ninguna procesión publicada todavía.</span>';
-      return;
-    }
+    const id = pid;
     try {
       await loadRoute();
-      render(await getJSON(`p/${pid}/state`));
+      if (id !== pid) return;
+      render(await getJSON(`p/${id}/state`));
     } catch {
-      $('now').innerHTML = '<span class="big">Sin conexión. Reintentando…</span>';
+      if (id === pid) $('now').innerHTML = '<span class="big">Sin conexión. Reintentando…</span>';
     }
-    connectWS();
+    if (id === pid) connectWS();
   }
-  setFollow(true);
-  loadIndex().then(start);
+  // El QR puede llevar a una procesión concreta (?p=). Si solo hay una publicada, se abre directamente.
+  (async () => {
+    if (pid) { go(pid, false); loadOverview().catch(() => {}); return; }
+    await go(null, false);
+    if (!pid && ovList?.length === 1) go(ovList[0].id, false);
+  })();
 })();

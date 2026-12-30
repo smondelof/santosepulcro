@@ -41,6 +41,8 @@ export interface Meta {
   /** Hora prevista de salida, ISO 8601. */
   startsAt?: string;
   status: Status;
+  /** No se muestra al público en el mapa general. */
+  hidden?: boolean;
 }
 
 export interface Notice {

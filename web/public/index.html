@@ -17,6 +17,7 @@
 </head>
 <body>
   <header class="top">
+    <button id="btn-all" class="chip all-chip" hidden>‹ Todas</button>
     <img src="img/escudo.png" alt="" class="escudo">
     <div class="titles">
       <span class="brand">Cofradía Penitencial del Santo Sepulcro</span>
@@ -69,11 +70,14 @@
 
   <section id="sheet" class="sheet">
     <button class="grab" id="grab" aria-label="Mostrar u ocultar el horario"></button>
+    <div id="ov" class="ov" hidden>
+      <h2>Elige la procesión que quieres seguir</h2>
+      <div id="ov-list" class="ov-list"></div>
+    </div>
     <div id="now" class="now"></div>
     <div id="mine" class="mine" hidden></div>
     <div class="list-head">
       <h2>Recorrido y horario <button id="btn-info" class="info" hidden aria-label="Sobre esta procesión">ℹ︎ Sobre la procesión</button></h2>
-      <select id="psel" aria-label="Elegir procesión" hidden></select>
     </div>
     <ol id="wps" class="wps"></ol>
     <div class="foot">
