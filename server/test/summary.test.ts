@@ -13,7 +13,7 @@ describe("summary", () => {
       progress: { along: 50, total: 300, offRoute: 0, speed: 1, delayMs: 60000, plannedAlong: 0,
         waypoints: [wp("fin", 300, false), wp("inicio", 0, true), wp("medio", 100, false)] },
       notices: [{ id: "2", text: "nuevo", level: "warning", createdAt: 2 }, { id: "1", text: "viejo", level: "info", createdAt: 1 }],
-      stale: false, serverTime: 10,
+      photosVer: "0-0", stale: false, serverTime: 10,
     };
     const r = summarize("a", s);
     expect(r.next!.name).toBe("medio");

@@ -65,6 +65,7 @@
   const realLine = L.polyline([], { color: '#a3222a', weight: 5, opacity: 0.95 }).addTo(map);
   let planMarker = null, track = [];
   const wpLayer = L.layerGroup().addTo(map);
+  const photoLayer = L.layerGroup().addTo(map);
   const pasoIcon = (lost, color) => L.divIcon({ className: '', html: `<div class="paso${lost ? ' lost' : ''}"${color && !lost ? ` style="background:${color}"` : ''}></div>`, iconSize: [26, 26], iconAnchor: [13, 13] });
   let pasoMarker = null, meMarker = null, meLine = null;
   map.on('dragstart', () => setFollow(false));
@@ -200,6 +201,7 @@
     state = route = cum = null; track = []; currentWps = [];
     routeLine.setLatLngs([]); planLine.setLatLngs([]); realLine.setLatLngs([]);
     wpLayer.clearLayers();
+    clearPhotos();
     [pasoMarker, planMarker, meMarker, meLine].forEach((l) => l?.remove());
     pasoMarker = planMarker = meMarker = meLine = me = null;
     $('notices').innerHTML = ''; $('mine').hidden = true; $('poi').hidden = true;
@@ -283,6 +285,8 @@
     $('notices').innerHTML = n && n.id !== seen ? `<div class="notice ${n.level}" role="button" title="Toca para ocultar">${esc(n.text)}</div>` : '';
     const el = $('notices').firstChild;
     if (el) el.onclick = () => { try { localStorage.setItem(`ss-notice-${s.id}`, n.id); } catch {} el.remove(); };
+
+    if (s.photosVer && s.photosVer !== photosVer) loadPhotos(s.photosVer);
 
     const pr = s.progress;
     // Posición del paso
@@ -395,9 +399,65 @@
   }
   $('poi-close').onclick = () => { $('poi').hidden = true; };
   $('poi').onclick = (e) => { if (e.target.id === 'poi') $('poi').hidden = true; };
-  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') { $('poi').hidden = true; $('inst').hidden = true; } });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') { $('poi').hidden = true; $('inst').hidden = true; closePhoto(); } });
   $('btn-info').onclick = () => state && showSheet({ title: state.meta.name, text: state.meta.description,
     when: state.meta.startsAt ? `Salida: <b>${new Date(state.meta.startsAt).toLocaleString('es-ES', { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit', timeZone: TZ })}</b>` : '' });
+
+  // ---------- fotos del recorrido ----------
+  let photos = [], photosVer = null, photoId = null; // photoId: la foto abierta
+  const photoUrl = (p, thumb) => `${API}p/${encodeURIComponent(pid)}/photos/${encodeURIComponent(p.id)}${thumb ? '?thumb=1' : ''}`;
+
+  async function loadPhotos(ver) {
+    const id = pid;
+    photosVer = ver;
+    try {
+      const list = await getJSON(`p/${id}/photos`);
+      if (id !== pid || ver !== photosVer) return;
+      photos = list;
+      drawPhotos();
+    } catch { if (id === pid && ver === photosVer) photosVer = null; } // se reintenta con el siguiente estado
+  }
+  function clearPhotos() { photos = []; photosVer = null; drawPhotos(); }
+  function drawPhotos() {
+    $('photos').hidden = !photos.length;
+    $('ph-strip').innerHTML = photos.map((p) => `<button data-id="${esc(p.id)}" aria-label="Foto de las ${hhmm(p.ts)}"><img src="${esc(photoUrl(p, true))}" alt="" loading="lazy"><small>${hhmm(p.ts)}</small></button>`).join('');
+    $('ph-strip').querySelectorAll('button').forEach((b) => { b.onclick = () => openPhoto(b.dataset.id); });
+    photoLayer.clearLayers();
+    photos.filter((p) => p.lat != null).forEach((p) => {
+      L.marker([p.lat, p.lon], { icon: L.divIcon({ className: '', html: '<div class="phm">📷</div>', iconSize: [26, 26], iconAnchor: [13, 13] }), zIndexOffset: 300, title: `Foto de las ${hhmm(p.ts)}` })
+        .on('click', () => openPhoto(p.id)).addTo(photoLayer);
+    });
+    if (photoId) { if (photos.some((p) => p.id === photoId)) navPhoto(0); else closePhoto(); }
+  }
+  function openPhoto(id) {
+    const i = photos.findIndex((p) => p.id === id);
+    if (i < 0) return;
+    if (photoId !== id) {
+      $('phv-img').src = photoUrl(photos[i], true); // la miniatura, mientras llega la grande
+      const big = new Image();
+      big.onload = () => { if (photoId === id) $('phv-img').src = big.src; };
+      big.src = photoUrl(photos[i]);
+    }
+    photoId = id;
+    $('phv-cap').textContent = `${hhmm(photos[i].ts)} · ${i + 1} de ${photos.length}`;
+    $('phv-prev').hidden = i === 0;
+    $('phv-next').hidden = i === photos.length - 1;
+    $('phv').hidden = false;
+  }
+  function closePhoto() { photoId = null; $('phv').hidden = true; $('phv-img').removeAttribute('src'); }
+  function navPhoto(d) { const p = photos[photos.findIndex((q) => q.id === photoId) + d]; if (p) openPhoto(p.id); }
+  $('phv-close').onclick = closePhoto;
+  $('phv-prev').onclick = () => navPhoto(-1);
+  $('phv-next').onclick = () => navPhoto(1);
+  document.addEventListener('keydown', (e) => { if (photoId && e.key === 'ArrowLeft') navPhoto(-1); else if (photoId && e.key === 'ArrowRight') navPhoto(1); });
+  let swipeX = null;
+  $('phv').addEventListener('touchstart', (e) => { swipeX = e.touches.length === 1 ? e.touches[0].clientX : null; }, { passive: true });
+  $('phv').addEventListener('touchend', (e) => {
+    if (swipeX === null) return;
+    const dx = e.changedTouches[0].clientX - swipeX;
+    if (Math.abs(dx) > 50) navPhoto(dx < 0 ? 1 : -1);
+    swipeX = null;
+  });
 
   // ---------- ¿cuándo pasa cerca de mí? ----------
   /** Hora estimada en un punto `along` interpolando las horas de los puntos destacados. */

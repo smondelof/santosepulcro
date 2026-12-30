@@ -1,4 +1,4 @@
-import type { LatLon, Meta, Notice, Position, Route, Status, Waypoint } from "./types.ts";
+import type { LatLon, Meta, Notice, PhotoUpload, Position, Route, Status, Waypoint } from "./types.ts";
 
 export class BadRequest extends Error {}
 
@@ -94,3 +94,37 @@ export function notice(v: any): Omit<Notice, "id" | "createdAt"> {
     throw new BadRequest("text: entre 1 y 500 caracteres");
   return { text: v.text.trim(), level: v.level === "warning" ? "warning" : "info" };
 }
+
+export const PHOTO_RE = /^[a-z0-9-]{8,40}$/;
+export const MAX_PHOTOS = 300; // por procesión
+const MAX_FULL = 1_300_000; // una fila de SQLite en Durable Objects admite 2 MB
+const MAX_THUMB = 60_000; // un valor de Deno KV admite 64 KiB
+
+function jpeg(v: unknown, max: number, what: string): Uint8Array<ArrayBuffer> {
+  if (typeof v !== "string" || v.length > Math.ceil(max / 3) * 4 + 4) throw new BadRequest(`${what}: falta o es demasiado grande`);
+  let bin: string;
+  try {
+    bin = atob(v);
+  } catch {
+    throw new BadRequest(`${what}: base64 no válido`);
+  }
+  const out = Uint8Array.from(bin, (c) => c.charCodeAt(0));
+  if (out.length < 4 || out[0] !== 0xff || out[1] !== 0xd8 || out[2] !== 0xff) throw new BadRequest(`${what}: no es un JPEG`);
+  return out;
+}
+
+/** {id, ts, lat?, lon?, full, thumb}, con las imágenes en base64. El id lo pone el móvil para poder reintentar sin duplicar. */
+export function photo(v: any): PhotoUpload {
+  if (typeof v?.id !== "string" || !PHOTO_RE.test(v.id)) throw new BadRequest("foto: id no válido");
+  if (!isNum(v.ts) || v.ts < 1.6e12) throw new BadRequest("foto: ts no válido (milisegundos)");
+  return {
+    id: v.id,
+    ts: Math.min(Math.round(v.ts), Date.now()),
+    ...(v.lat !== undefined || v.lon !== undefined ? latLon(v, "foto") : {}),
+    full: jpeg(v.full, MAX_FULL, "full"),
+    thumb: jpeg(v.thumb, MAX_THUMB, "thumb"),
+  };
+}
+
+/** Versión de la lista de fotos (la más reciente primero). */
+export const photosVer = (count: number, lastAdded: number) => `${count}-${lastAdded}`;
