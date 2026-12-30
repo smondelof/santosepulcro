@@ -18,6 +18,9 @@ Seguimiento en tiempo real del recorrido de las procesiones de la Cofradía Peni
 3. Al salir la procesión, en el panel pon el estado **En directo**. Al terminar, **Finalizada**.
 4. **Público**: escanea el QR (`/qr.html`) y ve todas las procesiones en el mapa. Al elegir una,
    la sigue en directo con sus horas estimadas y avisos; «‹ Todas» vuelve al mapa general.
+5. **Notificaciones**: en la web, al elegir una procesión, «🔔 Recibir notificaciones». En el panel, pestaña *Avisos*,
+   se configuran los tiempos (antes de la salida, estado cada cierto rato, cercanía a los puntos y cambios de estado).
+   Los avisos propios se envían desde el panel o desde la app del emisor. En iPhone hay que instalar antes la web (iOS 16.4 o posterior).
 
 ## Publicar en Cloudflare
 

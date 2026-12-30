@@ -76,6 +76,10 @@
     </div>
     <div id="now" class="now"></div>
     <div id="mine" class="mine" hidden></div>
+    <div id="push" class="push" hidden>
+      <button id="btn-push"></button>
+      <small id="push-msg" aria-live="polite"></small>
+    </div>
     <div class="list-head">
       <h2>Recorrido y horario <button id="btn-info" class="info" hidden aria-label="Sobre esta procesión">ℹ︎ Sobre la procesión</button></h2>
     </div>
@@ -96,6 +100,7 @@
 
   <script src="vendor/leaflet/leaflet.js"></script>
   <script src="vendor/qrcode.js"></script>
+  <script src="push.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

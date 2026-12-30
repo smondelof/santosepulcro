@@ -27,7 +27,7 @@
   <main id="app" hidden>
     <!-- Procesiones -->
     <section class="card">
-      <div class="row between">
+      <div class="row wrap between">
         <h2>Procesiones</h2>
         <div class="row"><button id="import-ss" class="ghost">Cargar Semana Santa</button><button id="newp" class="ghost">+ Nueva</button></div>
       </div>
@@ -87,11 +87,23 @@
 
       <!-- Avisos -->
       <section id="t-avisos" class="card tab" hidden>
+        <p class="hint">El aviso sale en la web y llega como notificación a los móviles que las tienen activadas (<b id="nt-count">0</b>). También se puede enviar desde la app del emisor.</p>
         <form id="nf">
           <textarea id="n-text" maxlength="500" rows="3" placeholder="Ej.: La procesión se detiene 10 minutos ante la Catedral." required></textarea>
           <div class="row"><select id="n-level"><option value="info">Informativo</option><option value="warning">Importante</option></select><button>Publicar aviso</button></div>
         </form>
         <ul id="nl" class="nl"></ul>
+        <h3>Notificaciones automáticas</h3>
+        <form id="ntf">
+          <label>Antes de la salida, en minutos y separados por comas <input id="nt-start" inputmode="text" placeholder="60, 15 (vacío = ninguna)"></label>
+          <label>Estado de la procesión durante la marcha
+            <select id="nt-every"><option value="0">No enviar</option><option value="5">Cada 5 minutos</option><option value="10">Cada 10 minutos</option><option value="15">Cada 15 minutos</option><option value="20">Cada 20 minutos</option><option value="30">Cada 30 minutos</option><option value="45">Cada 45 minutos</option><option value="60">Cada hora</option></select></label>
+          <label>Cuando se acerca a los puntos del recorrido
+            <select id="nt-points"><option value="none">No enviar</option><option value="poi">Solo puntos de interés ✚</option><option value="all">Todos los puntos</option></select></label>
+          <label id="nt-leadl">Minutos de antelación en cada punto <input id="nt-lead" type="number" min="1" max="120" required></label>
+          <label class="check"><input id="nt-status" type="checkbox"> Avisar al salir, detenerse, reanudar, finalizar o suspenderse</label>
+          <button>Guardar notificaciones</button>
+        </form>
       </section>
 
       <!-- Emisor -->

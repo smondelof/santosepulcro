@@ -14,10 +14,10 @@ import * as V from "./src/validate.ts";
  *   GET  /api/p/:id/ws                  WebSocket: mensajes {type:"state"} y {type:"route"}
  *  Emisor (Authorization: Bearer EMITTER_TOKEN)
  *   POST /api/p/:id/positions           una posición o un lote [{lat,lon,ts,acc,...}]
+ *   POST /api/p/:id/notices             aviso {text, level} (también con ADMIN_TOKEN)
  *  Administración (Authorization: Bearer ADMIN_TOKEN)
  *   PUT    /api/p/:id/meta              {name, startsAt, status, hidden}
  *   PUT    /api/p/:id/route             {path:[{lat,lon}], waypoints:[{id,name,lat,lon,scheduled}]}
- *   POST   /api/p/:id/notices           {text, level}
  *   DELETE /api/p/:id/notices/:nid
  *   POST   /api/p/:id/reset             borra el rastro GPS
  *   GET    /api/admin-check             comprueba la clave
@@ -115,7 +115,7 @@ async function route(req: Request, url: URL): Promise<Response> {
       await store.setRoute(id, V.route(await readJson(req)));
       return json({ ok: true });
     case "POST notices":
-      auth(req, env("ADMIN_TOKEN"));
+      auth(req, env("ADMIN_TOKEN"), env("EMITTER_TOKEN"));
       return json(await store.addNotice(id, V.notice(await readJson(req))), 201);
     case "DELETE notices/:sub":
       auth(req, env("ADMIN_TOKEN"));
@@ -153,9 +153,9 @@ async function serveStatic(pathname: string): Promise<Response> {
 
 // ---------- utilidades ----------
 
-function auth(req: Request, token: string) {
+function auth(req: Request, ...tokens: string[]) {
   const got = (req.headers.get("Authorization") ?? "").replace(/^Bearer\s+/i, "");
-  if (!token || !safeEqual(got, token)) throw new HttpError(401, "No autorizado");
+  if (!tokens.some((t) => t && safeEqual(got, t))) throw new HttpError(401, "No autorizado");
 }
 
 function safeEqual(a: string, b: string): boolean {

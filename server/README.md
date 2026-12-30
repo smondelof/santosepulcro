@@ -37,6 +37,10 @@ Referencia completa en la cabecera de `main.ts`. Resumen:
 - **Público:** `GET /api/processions`, `GET /api/overview` (todas las visibles a la vez), `GET /api/p/:id/state`, `/route`, `/track`, WebSocket en `/api/p/:id/ws`.
 - **Emisor** (`Authorization: Bearer EMITTER_TOKEN`): `POST /api/p/:id/positions` con una posición
   `{lat, lon, ts, acc, speed, heading, battery}` o un lote (lo acumulado sin cobertura).
+  También `POST /notices {text, level}`, para avisar a los seguidores.
+- **Notificaciones push** (solo en Cloudflare): `GET /api/push/key`, `POST` y `DELETE /api/p/:id/push`; tiempos en
+  `GET`/`PUT /notify` (administración). Las claves VAPID se generan solas y se guardan en el Durable Object `__index`.
+  Los envíos salen en tandas de 40 por el límite de peticiones del plan gratuito.
 - **Administración** (`Authorization: Bearer ADMIN_TOKEN`): `PUT /meta`, `PUT /route`,
   `POST /notices`, `DELETE /notices/:nid`, `POST /reset`.
   Con `hidden: true` en `/meta`, la procesión no sale en el mapa general.

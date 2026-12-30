@@ -61,6 +61,39 @@
             android:textSize="20sp"
             android:textStyle="bold" />
 
+        <TextView style="@style/Lbl" android:text="Aviso a quienes siguen la procesión" />
+
+        <EditText
+            android:id="@+id/notice"
+            style="@style/Field"
+            android:gravity="top|start"
+            android:hint="Ej.: Parada de 10 minutos ante la Catedral"
+            android:inputType="textCapSentences|textMultiLine"
+            android:maxLength="500"
+            android:minLines="2"
+            android:textColorHint="@color/muted" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <CheckBox
+                android:id="@+id/noticeWarning"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="Importante"
+                android:textColor="@color/text" />
+
+            <Button
+                android:id="@+id/noticeSend"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="Enviar aviso" />
+        </LinearLayout>
+
         <TextView style="@style/Lbl" android:text="Procesión" />
 
         <LinearLayout
