@@ -1,6 +1,6 @@
 import { DurableObject } from "cloudflare:workers";
 import { computeProgress, cumulative, project, type TrackSample } from "../src/geo.ts";
-import type { Meta, Notice, Position, PublicState, Route } from "../src/types.ts";
+import type { Meta, Notice, Photo, PhotoUpload, Position, PublicState, Route } from "../src/types.ts";
 import type { IndexEntry } from "../src/summary.ts";
 import * as V from "../src/validate.ts";
 
@@ -31,6 +31,10 @@ export class Procession extends DurableObject<Env> {
     this.sql.exec(`CREATE TABLE IF NOT EXISTS positions (
       ts INTEGER PRIMARY KEY, lat REAL NOT NULL, lon REAL NOT NULL,
       acc REAL, speed REAL, heading REAL, battery REAL, along REAL
+    )`);
+    this.sql.exec(`CREATE TABLE IF NOT EXISTS photos (
+      id TEXT PRIMARY KEY, ts INTEGER NOT NULL, added INTEGER NOT NULL, lat REAL, lon REAL,
+      full BLOB NOT NULL, thumb BLOB NOT NULL
     )`);
     ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair("ping", "pong"));
   }
@@ -89,6 +93,7 @@ export class Procession extends DurableObject<Env> {
       position,
       progress,
       notices,
+      photosVer: this.photosVer(),
       stale: !last || now - last.ts > STALE_MS,
       serverTime: now,
     };
@@ -107,7 +112,43 @@ export class Procession extends DurableObject<Env> {
       .map((r) => [r.ts as number, r.lat as number, r.lon as number]);
   }
 
+  private photosVer(): string {
+    const r = this.sql.exec("SELECT COUNT(*) AS n, MAX(added) AS last FROM photos").one();
+    return V.photosVer(r.n as number, (r.last as number) ?? 0);
+  }
+
+  async getPhotos(): Promise<Photo[]> {
+    return this.sql.exec("SELECT id, ts, lat, lon FROM photos ORDER BY ts DESC").toArray().map((r) => ({
+      id: r.id as string,
+      ts: r.ts as number,
+      ...(r.lat !== null ? { lat: r.lat as number, lon: r.lon as number } : {}),
+    }));
+  }
+
+  async getPhotoImage(phid: string, thumb: boolean): Promise<ArrayBuffer | null> {
+    const rows = this.sql.exec(`SELECT ${thumb ? "thumb" : "full"} AS img FROM photos WHERE id = ?`, phid).toArray();
+    return rows.length ? (rows[0].img as ArrayBuffer) : null;
+  }
+
   // ---------- escritura ----------
+
+  /** Devuelve false si ya no caben más fotos. Repetir el mismo id no duplica. */
+  async addPhoto(p: PhotoUpload): Promise<boolean> {
+    if (this.sql.exec("SELECT 1 FROM photos WHERE id = ?", p.id).toArray().length) return true;
+    if ((this.sql.exec("SELECT COUNT(*) AS n FROM photos").one().n as number) >= V.MAX_PHOTOS) return false;
+    this.sql.exec(
+      "INSERT INTO photos (id, ts, added, lat, lon, full, thumb) VALUES (?, ?, ?, ?, ?, ?, ?)",
+      p.id, p.ts, Date.now(), p.lat ?? null, p.lon ?? null, p.full, p.thumb,
+    );
+    await this.broadcast();
+    return true;
+  }
+
+  async deletePhoto(phid: string): Promise<boolean> {
+    if (this.sql.exec("DELETE FROM photos WHERE id = ?", phid).rowsWritten === 0) return false;
+    await this.broadcast();
+    return true;
+  }
 
   async init(id: string): Promise<void> {
     if (!(await this.ctx.storage.get("id"))) await this.ctx.storage.put("id", id);

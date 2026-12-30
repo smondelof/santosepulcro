@@ -63,6 +63,14 @@
     </div>
   </div>
 
+  <div id="phv" class="phv" hidden role="dialog" aria-modal="true" aria-label="Foto del recorrido">
+    <img id="phv-img" alt="">
+    <button id="phv-close" class="poi-x" aria-label="Cerrar">×</button>
+    <button id="phv-prev" class="phv-nav" aria-label="Foto más reciente">‹</button>
+    <button id="phv-next" class="phv-nav" aria-label="Foto anterior en el tiempo">›</button>
+    <p id="phv-cap"></p>
+  </div>
+
   <div class="mapbtns">
     <button id="btn-follow" class="round" title="Centrar en el paso" aria-label="Centrar en el paso">⌖</button>
     <button id="btn-me" class="round" title="¿Cuándo pasa cerca de mí?" aria-label="¿Cuándo pasa cerca de mí?">📍</button>
@@ -76,6 +84,10 @@
     </div>
     <div id="now" class="now"></div>
     <div id="mine" class="mine" hidden></div>
+    <div id="photos" class="photos" hidden>
+      <h2>Fotos del recorrido</h2>
+      <div id="ph-strip" class="ph-strip"></div>
+    </div>
     <div class="list-head">
       <h2>Recorrido y horario <button id="btn-info" class="info" hidden aria-label="Sobre esta procesión">ℹ︎ Sobre la procesión</button></h2>
     </div>

@@ -44,6 +44,7 @@
         <button data-tab="t-datos" class="on">Datos y estado</button>
         <button data-tab="t-ruta">Recorrido y horario</button>
         <button data-tab="t-avisos">Avisos</button>
+        <button data-tab="t-fotos">Fotos</button>
         <button data-tab="t-emisor">Emisor</button>
       </nav>
 
@@ -92,6 +93,12 @@
           <div class="row"><select id="n-level"><option value="info">Informativo</option><option value="warning">Importante</option></select><button>Publicar aviso</button></div>
         </form>
         <ul id="nl" class="nl"></ul>
+      </section>
+
+      <!-- Fotos -->
+      <section id="t-fotos" class="card tab" hidden>
+        <p class="hint">Las hace el emisor con su móvil y se publican al momento. Si quitas una, deja de verse en la web.</p>
+        <div id="phl" class="phl"></div>
       </section>
 
       <!-- Emisor -->

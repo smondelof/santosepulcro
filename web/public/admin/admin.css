@@ -55,3 +55,6 @@ header .ghost { color: #f3ece4; border-color: #4a3a3f; }
 .vtx.first { border-color: var(--ok); } .wpm { width: 16px; height: 16px; border-radius: 50%; background: var(--gold); border: 3px solid #fff; box-shadow: 0 0 4px rgba(0,0,0,.5); }
 .wpt input[type=checkbox] { width: auto; }
 .wpt .wi { min-width: 160px; font-size: 14px; padding: 6px 8px; }
+.phl { display:grid; grid-template-columns: repeat(auto-fill, minmax(140px,1fr)); gap: 12px; }
+.phl figure { margin: 0; display:grid; gap: 6px; } .phl img { display:block; width:100%; aspect-ratio: 1; object-fit: cover; border-radius: 10px; background: var(--line); }
+.phl figcaption { font-size: 13px; color: var(--muted); }

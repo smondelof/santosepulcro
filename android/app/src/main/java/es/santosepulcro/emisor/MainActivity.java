@@ -2,16 +2,20 @@ package es.santosepulcro.emisor;
 
 import android.Manifest;
 import android.app.Activity;
+import android.content.ActivityNotFoundException;
+import android.content.ContentValues;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.graphics.Color;
 import android.location.Location;
+import android.location.LocationManager;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.PowerManager;
+import android.provider.MediaStore;
 import android.provider.Settings;
 import android.view.View;
 import android.view.WindowManager;
@@ -34,11 +38,15 @@ import java.util.Locale;
 
 public class MainActivity extends Activity {
     private static final int[] INTERVALS = {5, 10, 20, 30};
+    private static final int REQ_PHOTO = 2;
 
     private Prefs prefs;
     private EditText server, token;
     private Spinner procession, interval;
-    private TextView status, info;
+    private TextView status, info, photoInfo;
+    private Uri photoUri; // foto que está haciendo la cámara
+    private String photoPid;
+    private int ticks = 0;
     private Button toggle;
     private final List<String> ids = new ArrayList<>();
     private final List<String> names = new ArrayList<>();
@@ -60,6 +68,9 @@ public class MainActivity extends Activity {
         status = findViewById(R.id.status);
         info = findViewById(R.id.info);
         toggle = findViewById(R.id.toggle);
+        photoInfo = findViewById(R.id.photoInfo);
+        // Android puede cerrar esta pantalla mientras la cámara está abierta.
+        if (b != null) { photoUri = b.getParcelable("photoUri"); photoPid = b.getString("photoPid"); }
 
         server.setText(prefs.server());
         token.setText(prefs.token());
@@ -73,6 +84,7 @@ public class MainActivity extends Activity {
         procession.setAdapter(adapter(names));
 
         toggle.setOnClickListener(v -> onToggle());
+        findViewById(R.id.photo).setOnClickListener(v -> takePhoto());
         findViewById(R.id.reload).setOnClickListener(v -> loadProcessions());
         findViewById(R.id.test).setOnClickListener(v -> testConnection());
         findViewById(R.id.battery).setOnClickListener(v -> askBattery());
@@ -128,6 +140,71 @@ public class MainActivity extends Activity {
         startService();
     }
 
+    // ---------- fotos ----------
+
+    private void takePhoto() {
+        if (!TrackerService.running) saveForm(); // emitiendo, el formulario está bloqueado y ya guardado
+        if (prefs.procession().isEmpty()) { toast("Elige una procesión (pulsa ↻ para cargarlas)"); return; }
+        if (prefs.token().isEmpty()) { toast("Escribe la clave del emisor"); return; }
+        if (Build.VERSION.SDK_INT < 29 && checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(new String[]{Manifest.permission.WRITE_EXTERNAL_STORAGE}, 3);
+            toast("Permite guardar fotos y vuelve a pulsar el botón");
+            return;
+        }
+        ContentValues v = new ContentValues();
+        v.put(MediaStore.Images.Media.DISPLAY_NAME, "procesion-" + System.currentTimeMillis() + ".jpg");
+        v.put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg");
+        if (Build.VERSION.SDK_INT >= 29) v.put(MediaStore.Images.Media.RELATIVE_PATH, "Pictures/Santo Sepulcro");
+        try {
+            photoUri = getContentResolver().insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, v);
+            photoPid = prefs.procession();
+            startActivityForResult(new Intent(MediaStore.ACTION_IMAGE_CAPTURE)
+                    .putExtra(MediaStore.EXTRA_OUTPUT, photoUri)
+                    .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION), REQ_PHOTO);
+        } catch (ActivityNotFoundException e) {
+            discardPhoto();
+            toast("Este móvil no tiene aplicación de cámara");
+        } catch (Exception e) {
+            discardPhoto();
+            toast("No se pudo abrir la cámara");
+        }
+    }
+
+    /** Quita de la galería el hueco de una foto que no se llegó a hacer. */
+    private void discardPhoto() {
+        if (photoUri != null) try { getContentResolver().delete(photoUri, null, null); } catch (Exception ignored) { }
+        photoUri = null;
+    }
+
+    @Override
+    protected void onSaveInstanceState(Bundle b) {
+        super.onSaveInstanceState(b);
+        b.putParcelable("photoUri", photoUri);
+        b.putString("photoPid", photoPid);
+    }
+
+    @Override
+    protected void onActivityResult(int req, int result, Intent data) {
+        super.onActivityResult(req, result, data);
+        if (req != REQ_PHOTO || photoUri == null) return;
+        if (result != RESULT_OK) { discardPhoto(); return; }
+        Photos.add(this, photoUri, photoPid, photoLocation());
+        photoUri = null;
+    }
+
+    /** Dónde se ha hecho la foto: la última posición de los últimos 2 minutos, si la hay. */
+    private Location photoLocation() {
+        Location best = TrackerService.lastFix;
+        if (checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED) {
+            LocationManager lm = (LocationManager) getSystemService(LOCATION_SERVICE);
+            for (String p : lm.getProviders(true)) {
+                Location l = lm.getLastKnownLocation(p);
+                if (l != null && (best == null || l.getTime() > best.getTime() + 30000)) best = l;
+            }
+        }
+        return best != null && System.currentTimeMillis() - best.getTime() < 120000 ? best : null;
+    }
+
     private void startService() {
         startForegroundService(new Intent(this, TrackerService.class));
     }
@@ -162,6 +239,8 @@ public class MainActivity extends Activity {
                   .append(" · ").append(TrackerService.lastSendMsg).append('\n');
             if (TrackerService.pending > 0) sb.append("Pendientes de enviar: ").append(TrackerService.pending).append('\n');
             info.setText(sb.toString().trim());
+            photoInfo.setText(Photos.status(MainActivity.this));
+            if (ticks++ % 10 == 0) Photos.sendPending(MainActivity.this);
             ui.postDelayed(this, 1000);
         }
     };

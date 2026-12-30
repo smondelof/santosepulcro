@@ -1,12 +1,13 @@
 // Almacenamiento en Deno KV y tiempo real entre instancias (kv.watch).
 import { computeProgress, cumulative, project, type TrackSample } from "./geo.ts";
-import type { LatLon, Meta, Notice, Position, PublicState, Route, Waypoint } from "./types.ts";
+import type { LatLon, Meta, Notice, Photo, PhotoUpload, Position, PublicState, Route, Waypoint } from "./types.ts";
 import type { IndexEntry } from "./summary.ts";
 import * as V from "./validate.ts";
 
 const STALE_MS = 2 * 60_000; // sin datos del emisor en 2 min => "sin señal"
 const SPEED_WINDOW_MS = 10 * 60_000; // ventana de la velocidad media
 const MAX_ACC = 150; // posiciones con peor precisión no mueven el paso
+const PHOTO_CHUNK = 60_000; // bytes de imagen por clave
 const CHUNK = 1000; // puntos del trazado por clave (límite de 64 KiB por valor)
 
 type StoredPos = Position & { along: number | null };
@@ -48,8 +49,8 @@ export class Store {
 
   async getState(id: string): Promise<PublicState> {
     const now = Date.now();
-    const [meta, route, notices, last] = await Promise.all([
-      this.getMeta(id), this.getRoute(id), this.getNotices(id), this.latest(id),
+    const [meta, route, notices, last, photos] = await Promise.all([
+      this.getMeta(id), this.getRoute(id), this.getNotices(id), this.latest(id), this.photoList(id),
     ]);
     let position: Position | null = null;
     if (last) {
@@ -57,7 +58,7 @@ export class Store {
       position = rest;
     }
     const progress = computeProgress(route, position, last ? await this.history(id, last.ts) : [], now, last?.along ?? undefined);
-    return { id, meta, position, progress, notices, stale: !last || now - last.ts > STALE_MS, serverTime: now };
+    return { id, meta, position, progress, notices, photosVer: V.photosVer(photos.list.length, photos.added), stale: !last || now - last.ts > STALE_MS, serverTime: now };
   }
 
   /** Rastro recorrido, un punto cada `stepS` segundos. */
@@ -75,7 +76,63 @@ export class Store {
     return out;
   }
 
+  private async photoList(id: string): Promise<{ list: Photo[]; added: number }> {
+    return (await this.kv.get<{ list: Photo[]; added: number }>(["p", id, "photos"])).value ?? { list: [], added: 0 };
+  }
+
+  async getPhotos(id: string): Promise<Photo[]> {
+    return (await this.photoList(id)).list;
+  }
+
+  async getPhotoImage(id: string, phid: string, thumb: boolean): Promise<Uint8Array<ArrayBuffer> | null> {
+    const parts: Uint8Array[] = [];
+    for await (const e of this.kv.list<Uint8Array>({ prefix: ["p", id, thumb ? "photoThumb" : "photoFull", phid] })) parts.push(e.value);
+    if (!parts.length) return null;
+    const out = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
+    let at = 0;
+    for (const p of parts) { out.set(p, at); at += p.length; }
+    return out;
+  }
+
   // ---------- escritura ----------
+
+  /** Cambia la lista de fotos sin perder cambios simultáneos. `fn` devuelve null para no tocarla. */
+  private async editPhotos(id: string, fn: (list: Photo[]) => Photo[] | null, added?: number): Promise<boolean> {
+    while (true) {
+      const cur = await this.kv.get<{ list: Photo[]; added: number }>(["p", id, "photos"]);
+      const list = fn(cur.value?.list ?? []);
+      if (!list) return false;
+      const value = { list, added: added ?? cur.value?.added ?? 0 };
+      if ((await this.kv.atomic().check(cur).set(["p", id, "photos"], value).commit()).ok) return true;
+    }
+  }
+
+  private async deletePhotoData(id: string, phid: string): Promise<void> {
+    for (const kind of ["photoFull", "photoThumb"])
+      for await (const e of this.kv.list({ prefix: ["p", id, kind, phid] })) await this.kv.delete(e.key);
+  }
+
+  /** Devuelve false si ya no caben más fotos. Repetir el mismo id no duplica. */
+  async addPhoto(id: string, p: PhotoUpload): Promise<boolean> {
+    const { full, thumb, ...info } = p;
+    const before = await this.getPhotos(id);
+    if (before.some((x) => x.id === p.id)) return true;
+    if (before.length >= V.MAX_PHOTOS) return false;
+    // Primero las imágenes (en trozos: 64 KiB por valor) y al final la lista, que es lo que las hace visibles.
+    for (let i = 0; i * PHOTO_CHUNK < full.length; i++)
+      await this.kv.set(["p", id, "photoFull", p.id, i], full.slice(i * PHOTO_CHUNK, (i + 1) * PHOTO_CHUNK));
+    await this.kv.set(["p", id, "photoThumb", p.id, 0], thumb);
+    await this.editPhotos(id, (l) => [info, ...l.filter((x) => x.id !== p.id)].sort((a, b) => b.ts - a.ts), Date.now());
+    await this.bump(id);
+    return true;
+  }
+
+  async deletePhoto(id: string, phid: string): Promise<boolean> {
+    if (!(await this.editPhotos(id, (l) => (l.some((x) => x.id === phid) ? l.filter((x) => x.id !== phid) : null)))) return false;
+    await this.deletePhotoData(id, phid);
+    await this.bump(id);
+    return true;
+  }
 
   /** Avisa a todas las instancias de que el estado de la procesión ha cambiado. */
   private async bump(id: string, kind: "state" | "route" = "state") {

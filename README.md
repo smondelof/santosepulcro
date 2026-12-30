@@ -15,6 +15,7 @@ Seguimiento en tiempo real del recorrido de las procesiones de la Cofradía Peni
 1. **Panel** (`/admin/`, clave `ADMIN_TOKEN`): crea la procesión, dibuja el recorrido (o importa un GPX),
    añade los puntos destacados con su hora prevista y déjala «Visible en la web». Puede haber varias a la vez.
 2. **Móvil emisor**: instala el APK, elige la procesión que acompaña (un móvil por procesión), pon la clave `EMITTER_TOKEN` e «Iniciar emisión».
+   Con «📷 Hacer foto», las fotos del recorrido aparecen al momento en los móviles que siguen esa procesión; se pueden quitar desde el panel.
 3. Al salir la procesión, en el panel pon el estado **En directo**. Al terminar, **Finalizada**.
 4. **Público**: escanea el QR (`/qr.html`) y ve todas las procesiones en el mapa. Al elegir una,
    la sigue en directo con sus horas estimadas y avisos; «‹ Todas» vuelve al mapa general.

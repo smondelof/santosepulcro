@@ -140,6 +140,7 @@ public class TrackerService extends Service {
 
     /** Envía lo pendiente en lotes. Se ejecuta en segundo plano cada intervalo. */
     private void flush() {
+        Photos.sendPending(this); // en su propio hilo: una foto lenta no retrasa las posiciones
         while (true) {
             List<JSONObject> batch = new ArrayList<>();
             String pid;
