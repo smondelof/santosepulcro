@@ -1,5 +1,6 @@
 import { Procession, type Env } from "./procession.ts";
 import { memo, summarize, type Summary } from "../src/summary.ts";
+import { DEFAULT_NOTIFY } from "../src/notify.ts";
 import * as V from "../src/validate.ts";
 
 export { Procession };
@@ -18,13 +19,17 @@ let overview: (() => Promise<Summary[]>) | null = null;
  *   GET  /api/p/:id/photos              fotos del recorrido [{id,ts,lat,lon}], la más reciente primero
  *   GET  /api/p/:id/photos/:phid        imagen JPEG (?thumb=1, miniatura)
  *   GET  /api/p/:id/ws                  WebSocket: mensajes {type:"state"} y {type:"route"}
+ *   GET  /api/push/key                  clave pública para las notificaciones
+ *   POST /api/p/:id/push                recibir notificaciones (PushSubscription en JSON)
+ *   DELETE /api/p/:id/push              dejar de recibirlas {endpoint}
  *  Emisor (Authorization: Bearer EMITTER_TOKEN)
  *   POST /api/p/:id/positions           una posición o un lote [{lat,lon,ts,acc,...}]
+ *   POST /api/p/:id/notices             aviso a los seguidores {text, level} (también con ADMIN_TOKEN)
  *   POST /api/p/:id/photos              {id, ts, lat, lon, full, thumb} (JPEG en base64)
  *  Administración (Authorization: Bearer ADMIN_TOKEN)
  *   PUT    /api/p/:id/meta              {name, startsAt, status, hidden}
  *   PUT    /api/p/:id/route             {path:[{lat,lon}], waypoints:[{id,name,lat,lon,scheduled}]}
- *   POST   /api/p/:id/notices           {text, level}
+ *   GET|PUT /api/p/:id/notify           tiempos de las notificaciones automáticas (src/notify.ts)
  *   DELETE /api/p/:id/notices/:nid
  *   DELETE /api/p/:id/photos/:phid
  *   POST   /api/p/:id/reset             borra el rastro GPS
@@ -86,6 +91,9 @@ async function route(req: Request, env: Env): Promise<Response> {
     return json({ list: await overview(), serverTime: Date.now() }, 200, { "Cache-Control": "no-store" });
   }
 
+  if (parts[1] === "push" && parts[2] === "key" && parts.length === 3 && m === "GET") {
+    return json({ key: (await index.indexVapid()).publicKey }, 200, { "Cache-Control": "no-store" });
+  }
   if (parts[1] === "emitter-check" && parts.length === 2 && m === "GET") {
     auth(req, env.EMITTER_TOKEN);
     return json({ ok: true });
@@ -149,8 +157,26 @@ async function route(req: Request, env: Env): Promise<Response> {
       await stub.init(id);
       await stub.setRoute(V.route(await readJson(req)));
       return json({ ok: true });
-    case "POST notices":
+    case "POST push": {
+      const r = await stub.subscribe(V.pushSub(await readJson(req)), url.origin);
+      if (r === "missing") throw new HttpError(404, "Procesión no encontrada");
+      if (r === "full") throw new HttpError(503, "No se admiten más suscripciones");
+      return json({ ok: true }, 201);
+    }
+    case "DELETE push":
+      await stub.unsubscribe(String((await readJson(req))?.endpoint ?? ""));
+      return json({ ok: true });
+    case "GET notify":
       auth(req, env.ADMIN_TOKEN);
+      return json(await stub.notifyInfo(), 200, { "Cache-Control": "no-store" });
+    case "PUT notify": {
+      auth(req, env.ADMIN_TOKEN);
+      const cfg = await readJson(req);
+      V.notify(cfg, DEFAULT_NOTIFY); // aquí, para responder 400 con el motivo
+      return json(await stub.setNotify(cfg));
+    }
+    case "POST notices":
+      auth(req, env.ADMIN_TOKEN, env.EMITTER_TOKEN);
       return json(await stub.addNotice(V.notice(await readJson(req))), 201);
     case "DELETE notices/:sub":
       auth(req, env.ADMIN_TOKEN);
@@ -168,9 +194,9 @@ async function route(req: Request, env: Env): Promise<Response> {
   throw new HttpError(404, "No encontrado");
 }
 
-function auth(req: Request, token: string | undefined) {
+function auth(req: Request, ...tokens: (string | undefined)[]) {
   const got = (req.headers.get("Authorization") ?? "").replace(/^Bearer\s+/i, "");
-  if (!token || !safeEqual(got, token)) throw new HttpError(401, "No autorizado");
+  if (!tokens.some((t) => t && safeEqual(got, t))) throw new HttpError(401, "No autorizado");
 }
 
 function safeEqual(a: string, b: string): boolean {

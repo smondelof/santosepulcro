@@ -2,6 +2,7 @@ package es.santosepulcro.emisor;
 
 import android.Manifest;
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.content.ActivityNotFoundException;
 import android.content.ContentValues;
 import android.content.Intent;
@@ -22,6 +23,7 @@ import android.view.WindowManager;
 import android.widget.AdapterView;
 import android.widget.ArrayAdapter;
 import android.widget.Button;
+import android.widget.CheckBox;
 import android.widget.EditText;
 import android.widget.Spinner;
 import android.widget.TextView;
@@ -41,7 +43,9 @@ public class MainActivity extends Activity {
     private static final int REQ_PHOTO = 2;
 
     private Prefs prefs;
-    private EditText server, token;
+    private EditText server, token, notice;
+    private CheckBox noticeWarning;
+    private Button noticeSend;
     private Spinner procession, interval;
     private TextView status, info, photoInfo;
     private Uri photoUri; // foto que está haciendo la cámara
@@ -68,6 +72,9 @@ public class MainActivity extends Activity {
         status = findViewById(R.id.status);
         info = findViewById(R.id.info);
         toggle = findViewById(R.id.toggle);
+        notice = findViewById(R.id.notice);
+        noticeWarning = findViewById(R.id.noticeWarning);
+        noticeSend = findViewById(R.id.noticeSend);
         photoInfo = findViewById(R.id.photoInfo);
         // Android puede cerrar esta pantalla mientras la cámara está abierta.
         if (b != null) { photoUri = b.getParcelable("photoUri"); photoPid = b.getString("photoPid"); }
@@ -87,6 +94,7 @@ public class MainActivity extends Activity {
         findViewById(R.id.photo).setOnClickListener(v -> takePhoto());
         findViewById(R.id.reload).setOnClickListener(v -> loadProcessions());
         findViewById(R.id.test).setOnClickListener(v -> testConnection());
+        noticeSend.setOnClickListener(v -> confirmNotice());
         findViewById(R.id.battery).setOnClickListener(v -> askBattery());
 
         askPermissions();
@@ -288,6 +296,48 @@ public class MainActivity extends Activity {
             ui.post(() -> toast(r.ok() ? "Conexión correcta y clave válida ✔"
                     : r.code == 401 ? "La clave del emisor no es correcta"
                     : r.code == -1 ? "Sin conexión con el servidor" : "Error del servidor (" + r.code + ")"));
+        }).start();
+    }
+
+    /** Pide confirmación: el aviso llega al momento a todos los que siguen la procesión. */
+    private void confirmNotice() {
+        final String text = notice.getText().toString().trim();
+        if (text.isEmpty()) { toast("Escribe el aviso"); return; }
+        if (!TrackerService.running) saveForm();
+        final String pid = prefs.procession();
+        if (pid.isEmpty()) { toast("Elige una procesión (pulsa ↻ para cargarlas)"); return; }
+        if (prefs.token().isEmpty()) { toast("Escribe la clave del emisor"); return; }
+        new AlertDialog.Builder(this)
+                .setTitle("¿Enviar este aviso?")
+                .setMessage(prefs.processionName() + "\n\n" + text)
+                .setPositiveButton("Enviar", (d, w) -> sendNotice(pid, text, noticeWarning.isChecked()))
+                .setNegativeButton("Cancelar", null)
+                .show();
+    }
+
+    private void sendNotice(String pid, String text, boolean warning) {
+        final String json;
+        try {
+            json = new JSONObject().put("text", text).put("level", warning ? "warning" : "info").toString();
+        } catch (Exception e) { return; }
+        final String url = prefs.server() + "/api/p/" + pid + "/notices";
+        final String tok = prefs.token();
+        noticeSend.setEnabled(false);
+        new Thread(() -> {
+            Net.Result r = Net.request("POST", url, tok, json);
+            ui.post(() -> {
+                noticeSend.setEnabled(true);
+                if (r.ok()) {
+                    notice.setText("");
+                    noticeWarning.setChecked(false);
+                    toast("Aviso enviado ✔");
+                } else {
+                    // El texto se conserva para poder reintentarlo.
+                    toast(r.code == 401 ? "La clave del emisor no es correcta"
+                            : r.code == -1 ? "Sin conexión: el aviso no se ha confirmado. Inténtalo de nuevo."
+                            : "No se pudo enviar el aviso (" + r.code + ")");
+                }
+            });
         }).start();
     }
 

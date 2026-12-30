@@ -15,5 +15,9 @@ envía la posición cada 5–30 s y, si no hay cobertura, la guarda y la reenví
 5. «📷 Hacer foto» abre la cámara del móvil; al aceptar la foto se publica en la web de la procesión elegida
    (también sin emitir la posición). Sin cobertura espera en cola. El original se queda en la galería.
 
+Para avisar al público durante la marcha, escribe el texto en «Aviso a quienes siguen la procesión»
+y pulsa «Enviar aviso»: sale en la web y llega como notificación a los móviles que las tienen activadas.
+Funciona aunque no se esté emitiendo, siempre que haya procesión y clave.
+
 El APK lo compila GitHub Actions (`.github/workflows/android.yml`) en cada cambio de `android/`.
 Las versiones nuevas se instalan encima de la anterior (misma clave de firma, `app/emisor.keystore`).

@@ -2,6 +2,8 @@ import { DurableObject } from "cloudflare:workers";
 import { computeProgress, cumulative, project, type TrackSample } from "../src/geo.ts";
 import type { Meta, Notice, Photo, PhotoUpload, Position, PublicState, Route } from "../src/types.ts";
 import type { IndexEntry } from "../src/summary.ts";
+import { DEFAULT_NOTIFY, dueMessages, EMPTY_LOG, nextCheck, noticeMessage, statusMessage, type Message, type NotifyConfig, type NotifyLog } from "../src/notify.ts";
+import { generateVapid, sendPush, vapidJwt, type PushSub, type VapidKeys } from "../src/push.ts";
 import * as V from "../src/validate.ts";
 
 export interface Env {
@@ -15,6 +17,10 @@ export interface Env {
 
 const STALE_MS = 2 * 60_000; // sin datos del emisor durante 2 min => "señal perdida"
 const SPEED_WINDOW_MS = 10 * 60_000; // ventana para la velocidad media
+const MAX_SUBS = 20_000; // seguidores con notificaciones por procesión
+const SEND_BATCH = 40; // el plan gratuito de Cloudflare admite 50 peticiones externas por ejecución
+const SEND_MAX = 48;
+const JWT_REUSE_MS = 6 * 3600_000; // la firma vale 12 h
 const MAX_ACC = 150; // posiciones con peor precisión no mueven el paso
 
 /**
@@ -31,6 +37,13 @@ export class Procession extends DurableObject<Env> {
     this.sql.exec(`CREATE TABLE IF NOT EXISTS positions (
       ts INTEGER PRIMARY KEY, lat REAL NOT NULL, lon REAL NOT NULL,
       acc REAL, speed REAL, heading REAL, battery REAL, along REAL
+    )`);
+    this.sql.exec(`CREATE TABLE IF NOT EXISTS subs (
+      id INTEGER PRIMARY KEY AUTOINCREMENT, endpoint TEXT NOT NULL UNIQUE, p256dh TEXT NOT NULL, auth TEXT NOT NULL
+    )`);
+    // Mensajes por repartir; last = último seguidor al que ya se le ha enviado.
+    this.sql.exec(`CREATE TABLE IF NOT EXISTS outbox (
+      id INTEGER PRIMARY KEY AUTOINCREMENT, msg TEXT NOT NULL, created INTEGER NOT NULL, last INTEGER NOT NULL
     )`);
     this.sql.exec(`CREATE TABLE IF NOT EXISTS photos (
       id TEXT PRIMARY KEY, ts INTEGER NOT NULL, added INTEGER NOT NULL, lat REAL, lon REAL,
@@ -179,9 +192,17 @@ export class Procession extends DurableObject<Env> {
   }
 
   async setMeta(patch: unknown): Promise<Meta> {
-    const meta = V.meta(patch, await this.getMeta());
+    const prev = await this.getMeta();
+    const meta = V.meta(patch, prev);
     await this.ctx.storage.put("meta", meta);
+    // Empieza la marcha: los puntos vuelven a avisarse y el estado periódico cuenta desde ahora.
+    if (meta.status === "live" && prev.status !== "live" && prev.status !== "paused") {
+      await this.ctx.storage.put("notifyLog", { ...(await this.getLog()), points: [], lastEvery: Date.now() });
+    }
+    const m = statusMessage(meta.name, prev.status, meta.status);
+    if (m && !meta.hidden && (await this.getNotify()).statusChanges) this.enqueue(m);
     await this.broadcast();
+    await this.schedule();
     return meta;
   }
 
@@ -205,7 +226,9 @@ export class Procession extends DurableObject<Env> {
     const notice: Notice = { ...n, id: crypto.randomUUID().slice(0, 8), createdAt: Date.now() };
     const list = [notice, ...(await this.getNotices())].slice(0, 50);
     await this.ctx.storage.put("notices", list);
+    this.enqueue(noticeMessage((await this.getMeta()).name, notice));
     await this.broadcast();
+    await this.schedule();
     return notice;
   }
 
@@ -220,13 +243,146 @@ export class Procession extends DurableObject<Env> {
   /** Borra el rastro GPS (p. ej. tras una prueba). Recorrido, horario y avisos se conservan. */
   async resetTrack(): Promise<void> {
     this.sql.exec("DELETE FROM positions");
+    await this.ctx.storage.put("notifyLog", { ...(await this.getLog()), points: [] });
     await this.broadcast();
+  }
+
+  // ---------- notificaciones ----------
+
+  async getNotify(): Promise<NotifyConfig> {
+    return { ...DEFAULT_NOTIFY, ...(await this.ctx.storage.get<Partial<NotifyConfig>>("notify")) };
+  }
+
+  async notifyInfo(): Promise<NotifyConfig & { followers: number }> {
+    return { ...(await this.getNotify()), followers: this.followers() };
+  }
+
+  async setNotify(patch: unknown): Promise<NotifyConfig & { followers: number }> {
+    await this.ctx.storage.put("notify", V.notify(patch, await this.getNotify()));
+    await this.schedule();
+    return this.notifyInfo();
+  }
+
+  private async getLog(): Promise<NotifyLog> {
+    return (await this.ctx.storage.get<NotifyLog>("notifyLog")) ?? EMPTY_LOG;
+  }
+
+  private followers(): number {
+    return this.sql.exec("SELECT COUNT(*) AS n FROM subs").one().n as number;
+  }
+
+  /** Apunta un móvil. `site` identifica al remitente ante los servicios push. */
+  async subscribe(s: PushSub, site: string): Promise<"ok" | "missing" | "full"> {
+    if (!(await this.ctx.storage.get("meta"))) return "missing";
+    if (this.followers() >= MAX_SUBS) return "full";
+    this.sql.exec(
+      `INSERT INTO subs (endpoint, p256dh, auth) VALUES (?, ?, ?)
+       ON CONFLICT (endpoint) DO UPDATE SET p256dh = excluded.p256dh, auth = excluded.auth`,
+      s.endpoint, s.p256dh, s.auth,
+    );
+    await this.ctx.storage.put("site", site);
+    await this.schedule();
+    return "ok";
+  }
+
+  async unsubscribe(endpoint: string): Promise<void> {
+    this.sql.exec("DELETE FROM subs WHERE endpoint = ?", endpoint);
+  }
+
+  private enqueue(m: Message): void {
+    if (this.followers() > 0) this.sql.exec("INSERT INTO outbox (msg, created, last) VALUES (?, ?, 0)", JSON.stringify(m), Date.now());
+  }
+
+  /** Programa el próximo despertar: ya mismo si hay envíos pendientes, o cuando toque el siguiente aviso. */
+  private async schedule(): Promise<void> {
+    const now = Date.now();
+    let at: number | null = null;
+    if (this.sql.exec("SELECT 1 FROM outbox LIMIT 1").toArray().length) at = now;
+    else if (this.followers() > 0) at = nextCheck(await this.getState(), await this.getNotify(), await this.getLog(), now);
+    if (at === null) await this.ctx.storage.deleteAlarm();
+    else await this.ctx.storage.setAlarm(at);
+  }
+
+  async alarm(): Promise<void> {
+    if (this.followers() > 0) {
+      const { messages, log } = dueMessages(await this.getState(), await this.getNotify(), await this.getLog(), Date.now());
+      if (messages.length) {
+        await this.ctx.storage.put("notifyLog", log);
+        for (const m of messages) this.enqueue(m);
+      }
+    }
+    try {
+      await this.deliver();
+    } finally {
+      await this.schedule();
+    }
+  }
+
+  /** Reparte una tanda del mensaje más antiguo; si quedan seguidores, sigue en el próximo despertar. */
+  private async deliver(): Promise<void> {
+    const row = this.sql.exec("SELECT * FROM outbox ORDER BY id LIMIT 1").toArray()[0];
+    if (!row) return;
+    const m = JSON.parse(row.msg as string) as Message;
+    const ttl = m.ttl - Math.round((Date.now() - (row.created as number)) / 1000);
+    const subs = ttl > 0
+      ? this.sql.exec("SELECT * FROM subs WHERE id > ? ORDER BY id LIMIT ?", row.last, SEND_BATCH).toArray()
+      : [];
+    if (subs.length) {
+      const id = await this.id();
+      const keys = await this.vapidKeys();
+      const payload = JSON.stringify({ title: m.title, body: m.body, tag: `${id}-${m.tag}`, p: id });
+      const jwts = new Map<string, string>();
+      for (const s of subs) {
+        const aud = new URL(s.endpoint as string).origin;
+        if (!jwts.has(aud)) jwts.set(aud, await this.jwt(keys, aud));
+      }
+      // Cuenta la tanda entera para que los reintentos no superen el límite de peticiones.
+      let sent = subs.length;
+      const send = async (s: Record<string, SqlStorageValue>) => {
+        const sub = s as unknown as PushSub;
+        const go = () => sendPush(sub, payload, { ...m, ttl }, jwts.get(new URL(sub.endpoint).origin)!, keys.publicKey);
+        let code = await go();
+        if ((code === 0 || code === 429 || code >= 500) && sent++ < SEND_MAX) code = await go();
+        // El móvil ha desinstalado la app o retirado el permiso.
+        if (code === 404 || code === 410) await this.unsubscribe(sub.endpoint);
+        else if (code < 200 || code >= 300) console.warn("push", new URL(sub.endpoint).hostname, code);
+      };
+      await Promise.all(subs.map((s) => send(s).catch((e) => console.warn("push", e))));
+    }
+    if (subs.length < SEND_BATCH) this.sql.exec("DELETE FROM outbox WHERE id = ?", row.id);
+    else this.sql.exec("UPDATE outbox SET last = ? WHERE id = ?", subs[subs.length - 1].id, row.id);
+  }
+
+  private async jwt(keys: VapidKeys, aud: string): Promise<string> {
+    const k = `jwt:${aud}`;
+    const old = await this.ctx.storage.get<{ t: number; jwt: string }>(k);
+    if (old && Date.now() - old.t < JWT_REUSE_MS) return old.jwt;
+    const jwt = await vapidJwt(keys, aud, (await this.ctx.storage.get<string>("site")) ?? "https://localhost");
+    await this.ctx.storage.put(k, { t: Date.now(), jwt });
+    return jwt;
+  }
+
+  private async vapidKeys(): Promise<VapidKeys> {
+    const own = await this.ctx.storage.get<VapidKeys>("vapid");
+    if (own) return own;
+    const keys = await this.env.PROCESSION.get(this.env.PROCESSION.idFromName("__index")).indexVapid();
+    await this.ctx.storage.put("vapid", keys);
+    return keys;
   }
 
   // ---------- índice (solo en la instancia "__index") ----------
 
   async indexGet(): Promise<IndexEntry[]> {
     return (await this.ctx.storage.get<IndexEntry[]>("list")) ?? [];
+  }
+
+  /** Claves del servidor para las notificaciones: se crean solas la primera vez. */
+  async indexVapid(): Promise<VapidKeys> {
+    return this.ctx.blockConcurrencyWhile(async () => {
+      let keys = await this.ctx.storage.get<VapidKeys>("vapid");
+      if (!keys) await this.ctx.storage.put("vapid", (keys = await generateVapid()));
+      return keys;
+    });
   }
 
   async indexUpsert(e: IndexEntry): Promise<void> {

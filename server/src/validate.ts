@@ -1,3 +1,5 @@
+import type { NotifyConfig } from "./notify.ts";
+import { isPushEndpoint, unb64u, type PushSub } from "./push.ts";
 import type { LatLon, Meta, Notice, PhotoUpload, Position, Route, Status, Waypoint } from "./types.ts";
 
 export class BadRequest extends Error {}
@@ -93,6 +95,37 @@ export function notice(v: any): Omit<Notice, "id" | "createdAt"> {
   if (typeof v?.text !== "string" || !v.text.trim() || v.text.length > 500)
     throw new BadRequest("text: entre 1 y 500 caracteres");
   return { text: v.text.trim(), level: v.level === "warning" ? "warning" : "info" };
+}
+
+export function notify(v: any, prev: NotifyConfig): NotifyConfig {
+  const out = { ...prev };
+  const int = (x: unknown, min: number, max: number, what: string) => {
+    if (!isNum(x) || !Number.isInteger(x) || x < min || x > max) throw new BadRequest(`${what}: entre ${min} y ${max} minutos`);
+    return x;
+  };
+  if (v?.beforeStart !== undefined) {
+    if (!Array.isArray(v.beforeStart) || v.beforeStart.length > 10) throw new BadRequest("beforeStart: hasta 10 tiempos");
+    out.beforeStart = [...new Set<number>(v.beforeStart.map((m: unknown) => int(m, 1, 10_080, "Antes de la salida")))].sort((a, b) => b - a);
+  }
+  if (v?.statusChanges !== undefined) out.statusChanges = v.statusChanges === true;
+  if (v?.everyMin !== undefined) out.everyMin = v.everyMin === 0 ? 0 : int(v.everyMin, 5, 240, "Cada cuánto");
+  if (v?.points !== undefined) {
+    if (!["none", "poi", "all"].includes(v.points)) throw new BadRequest("points: none, poi, all");
+    out.points = v.points;
+  }
+  if (v?.pointsLeadMin !== undefined) out.pointsLeadMin = int(v.pointsLeadMin, 1, 120, "Antelación");
+  return out;
+}
+
+export function pushSub(v: any): PushSub {
+  if (!isPushEndpoint(v?.endpoint)) throw new BadRequest("suscripción no válida");
+  const key = (x: unknown, len: number) => {
+    try {
+      if (typeof x === "string" && unb64u(x).length === len) return x;
+    } catch { /* base64 no válido */ }
+    throw new BadRequest("suscripción no válida");
+  };
+  return { endpoint: v.endpoint, p256dh: key(v.keys?.p256dh, 65), auth: key(v.keys?.auth, 16) };
 }
 
 export const PHOTO_RE = /^[a-z0-9-]{8,40}$/;

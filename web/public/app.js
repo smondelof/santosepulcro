@@ -212,6 +212,7 @@
     $('status').hidden = false;
     $('btn-all').hidden = !id || !ovList?.some((p) => p.id !== id);
     drawQr();
+    window.dispatchEvent(new CustomEvent('ss-follow', { detail: id })); // push.js
     setFollow(!!id);
     if (id) {
       ovLayer.remove();

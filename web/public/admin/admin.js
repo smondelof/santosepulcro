@@ -88,11 +88,12 @@
     if (dirty && !confirm('Hay cambios del recorrido sin guardar. ¿Descartarlos?')) return;
     pid = id;
     store.set('ss-admin-p', id);
-    const [state, route] = await Promise.all([api('GET', `p/${id}/state`), api('GET', `p/${id}/route`)]);
+    const [state, route, notify] = await Promise.all([api('GET', `p/${id}/state`), api('GET', `p/${id}/route`), api('GET', `p/${id}/notify`).catch(() => null)]);
     meta = state.meta;
     fillMeta();
     loadRoute(route);
     renderNotices(state.notices);
+    fillNotify(notify);
     renderEmitter(state);
     if (!$('t-fotos').hidden) loadPhotos();
     $('editor').hidden = false;
@@ -324,6 +325,28 @@
     $('n-text').value = '';
     renderNotices((await api('GET', `p/${pid}/state`)).notices);
     toast('Aviso publicado');
+  });
+
+  // ---------- notificaciones automáticas ----------
+  function fillNotify(c) {
+    $('ntf').hidden = !c; // el servidor de Deno no las tiene
+    if (!c) return;
+    $('nt-count').textContent = c.followers;
+    $('nt-start').value = c.beforeStart.join(', ');
+    $('nt-every').value = c.everyMin;
+    $('nt-points').value = c.points;
+    $('nt-lead').value = c.pointsLeadMin;
+    $('nt-leadl').hidden = c.points === 'none';
+    $('nt-status').checked = c.statusChanges;
+  }
+  $('nt-points').onchange = () => { $('nt-leadl').hidden = $('nt-points').value === 'none'; };
+  $('ntf').onsubmit = run(async (e) => {
+    e.preventDefault();
+    fillNotify(await api('PUT', `p/${pid}/notify`, {
+      beforeStart: $('nt-start').value.split(/[\s,;]+/).filter(Boolean).map(Number),
+      everyMin: +$('nt-every').value, points: $('nt-points').value, pointsLeadMin: +$('nt-lead').value, statusChanges: $('nt-status').checked,
+    }));
+    toast('Notificaciones guardadas');
   });
 
   // ---------- fotos ----------

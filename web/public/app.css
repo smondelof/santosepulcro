@@ -167,6 +167,12 @@ body.overview .legend, body.overview #btn-me, body.overview .now, body.overview 
 .ov-card .chip:not(.live):not(.lost) { background: var(--panel); }
 .ov-tip { font-weight: 600; }
 
+/* Notificaciones */
+.push { display: grid; gap: 5px; margin-top: 12px; text-align: center; }
+.push button { width: 100%; padding: 12px; border-radius: 12px; border: 1px solid var(--gold); background: var(--gold); color: #1a1205; font-weight: 700; }
+.push button.on { background: transparent; color: var(--gold); }
+.push small { font-size: 12px; color: var(--muted); }
+
 /* Fotos del recorrido */
 .photos { margin-top: 14px; }
 .ph-strip { display: flex; gap: 8px; margin-top: 8px; overflow-x: auto; overscroll-behavior-x: contain; }
