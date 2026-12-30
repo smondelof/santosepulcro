@@ -121,6 +121,7 @@ public class TrackerService extends Service {
         lastFix = l;
         try {
             JSONObject o = new JSONObject();
+            o.put("p", prefs.procession()); // a qué procesión pertenece, por si se cambia con envíos pendientes
             o.put("lat", l.getLatitude());
             o.put("lon", l.getLongitude());
             o.put("ts", l.getTime() > 0 ? l.getTime() : System.currentTimeMillis());
@@ -140,14 +141,20 @@ public class TrackerService extends Service {
     /** Envía lo pendiente en lotes. Se ejecuta en segundo plano cada intervalo. */
     private void flush() {
         while (true) {
-            List<JSONObject> batch;
+            List<JSONObject> batch = new ArrayList<>();
+            String pid;
             synchronized (queue) {
                 if (queue.isEmpty()) break;
-                batch = new ArrayList<>(queue.subList(0, Math.min(BATCH, queue.size())));
+                // Cada lote lleva posiciones de una sola procesión.
+                pid = queue.get(0).optString("p", prefs.procession());
+                for (JSONObject o : queue) {
+                    if (batch.size() >= BATCH || !o.optString("p", prefs.procession()).equals(pid)) break;
+                    batch.add(o);
+                }
             }
             JSONArray arr = new JSONArray();
             for (JSONObject o : batch) arr.put(o);
-            String url = prefs.server() + "/api/p/" + prefs.procession() + "/positions";
+            String url = prefs.server() + "/api/p/" + pid + "/positions";
             Net.Result r = Net.request("POST", url, prefs.token(), arr.toString());
             lastSendAt = System.currentTimeMillis();
             if (r.ok() || r.code == 400) {
@@ -214,7 +221,7 @@ public class TrackerService extends Service {
         PendingIntent open = PendingIntent.getActivity(this, 0, new Intent(this, MainActivity.class),
                 PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
         return new Notification.Builder(this, CHANNEL)
-                .setContentTitle("Emitiendo la posición de la procesión")
+                .setContentTitle("Emitiendo: " + prefs.processionName())
                 .setContentText(text)
                 .setSmallIcon(android.R.drawable.ic_menu_mylocation)
                 .setOngoing(true)

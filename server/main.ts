@@ -1,11 +1,13 @@
 // Servidor para Deno Deploy: API, tiempo real por WebSocket y la web pública (../web/public).
 import { Store } from "./src/store.ts";
+import { memo, summarize } from "./src/summary.ts";
 import * as V from "./src/validate.ts";
 
 /**
  * API
  *  Público
- *   GET  /api/processions               lista y procesión activa
+ *   GET  /api/processions               lista de procesiones (también las ocultas)
+ *   GET  /api/overview                  resumen en directo de todas las procesiones visibles
  *   GET  /api/p/:id/state               estado actual (posición, avance, horarios, avisos)
  *   GET  /api/p/:id/route               trazado y puntos destacados
  *   GET  /api/p/:id/track               rastro recorrido [[ts,lat,lon],...]
@@ -13,18 +15,22 @@ import * as V from "./src/validate.ts";
  *  Emisor (Authorization: Bearer EMITTER_TOKEN)
  *   POST /api/p/:id/positions           una posición o un lote [{lat,lon,ts,acc,...}]
  *  Administración (Authorization: Bearer ADMIN_TOKEN)
- *   PUT    /api/p/:id/meta              {name, startsAt, status}
+ *   PUT    /api/p/:id/meta              {name, startsAt, status, hidden}
  *   PUT    /api/p/:id/route             {path:[{lat,lon}], waypoints:[{id,name,lat,lon,scheduled}]}
  *   POST   /api/p/:id/notices           {text, level}
  *   DELETE /api/p/:id/notices/:nid
  *   POST   /api/p/:id/reset             borra el rastro GPS
- *   PUT    /api/active                  {id} o {id:null}
  *   GET    /api/admin-check             comprueba la clave
  */
 
 const env = (k: string) => Deno.env.get(k) ?? "";
 const store = new Store(await Deno.openKv(Deno.env.get("KV_PATH") || undefined));
 const WEB_ROOT = new URL("../web/public/", import.meta.url);
+
+const overview = memo(async () => {
+  const list = (await store.indexGet()).filter((p) => !p.hidden);
+  return Promise.all(list.map(async (p) => summarize(p.id, await store.getState(p.id))));
+});
 
 class HttpError extends Error {
   constructor(public status: number, msg: string) {
@@ -54,7 +60,10 @@ async function route(req: Request, url: URL): Promise<Response> {
   const m = req.method;
 
   if (parts[1] === "processions" && parts.length === 2 && m === "GET") {
-    return json(await store.indexGet(), 200, { "Cache-Control": "public, max-age=15" });
+    return json({ list: await store.indexGet() }, 200, { "Cache-Control": "public, max-age=15" });
+  }
+  if (parts[1] === "overview" && parts.length === 2 && m === "GET") {
+    return json({ list: await overview(), serverTime: Date.now() }, 200, { "Cache-Control": "no-store" });
   }
   if (parts[1] === "emitter-check" && parts.length === 2 && m === "GET") {
     auth(req, env("EMITTER_TOKEN"));
@@ -63,13 +72,6 @@ async function route(req: Request, url: URL): Promise<Response> {
   if (parts[1] === "admin-check" && parts.length === 2 && m === "GET") {
     auth(req, env("ADMIN_TOKEN"));
     return json({ ok: true });
-  }
-  if (parts[1] === "active" && parts.length === 2 && m === "PUT") {
-    auth(req, env("ADMIN_TOKEN"));
-    const id = (await readJson(req))?.id ?? null;
-    if (id !== null && (typeof id !== "string" || !V.ID_RE.test(id))) throw new V.BadRequest("id no válido");
-    await store.indexSetActive(id);
-    return json({ ok: true, active: id });
   }
 
   if (parts[1] !== "p" || !parts[2]) throw new HttpError(404, "No encontrado");

@@ -1,6 +1,7 @@
 import { DurableObject } from "cloudflare:workers";
 import { computeProgress, cumulative, project, type TrackSample } from "../src/geo.ts";
 import type { Meta, Notice, Position, PublicState, Route } from "../src/types.ts";
+import type { IndexEntry } from "../src/summary.ts";
 import * as V from "../src/validate.ts";
 
 export interface Env {
@@ -16,17 +17,10 @@ const STALE_MS = 2 * 60_000; // sin datos del emisor durante 2 min => "señal pe
 const SPEED_WINDOW_MS = 10 * 60_000; // ventana para la velocidad media
 const MAX_ACC = 150; // posiciones con peor precisión no mueven el paso
 
-export interface IndexEntry {
-  id: string;
-  name: string;
-  status: Meta["status"];
-  startsAt?: string;
-}
-
 /**
  * Un Durable Object por procesión: guarda recorrido, horario, avisos y el rastro GPS,
  * y reparte el estado a los espectadores por WebSocket (con hibernación).
- * La instancia llamada "__index" guarda además la lista de procesiones y la activa.
+ * La instancia llamada "__index" guarda además la lista de procesiones.
  */
 export class Procession extends DurableObject<Env> {
   private sql: SqlStorage;
@@ -190,11 +184,8 @@ export class Procession extends DurableObject<Env> {
 
   // ---------- índice (solo en la instancia "__index") ----------
 
-  async indexGet(): Promise<{ active: string | null; list: IndexEntry[] }> {
-    return {
-      active: (await this.ctx.storage.get<string>("active")) ?? null,
-      list: (await this.ctx.storage.get<IndexEntry[]>("list")) ?? [],
-    };
+  async indexGet(): Promise<IndexEntry[]> {
+    return (await this.ctx.storage.get<IndexEntry[]>("list")) ?? [];
   }
 
   async indexUpsert(e: IndexEntry): Promise<void> {
@@ -202,11 +193,6 @@ export class Procession extends DurableObject<Env> {
     list.push(e);
     list.sort((a, b) => (a.startsAt ?? "").localeCompare(b.startsAt ?? "") || a.id.localeCompare(b.id));
     await this.ctx.storage.put("list", list);
-  }
-
-  async indexSetActive(id: string | null): Promise<void> {
-    if (id === null) await this.ctx.storage.delete("active");
-    else await this.ctx.storage.put("active", id);
   }
 
   // ---------- tiempo real ----------

@@ -72,7 +72,6 @@ body.collapsed { --sheet-h: 150px; }
 
 .list-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 14px; }
 h2 { margin: 0; font-size: 15px; color: var(--gold); font-weight: 600; }
-select { background: var(--panel-2); color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px; font: inherit; font-size: 14px; max-width: 55%; }
 
 .wps { list-style: none; margin: 8px 0 0; padding: 0; }
 .wps li { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--line); }
@@ -131,7 +130,7 @@ select { background: var(--panel-2); color: var(--text); border: 1px solid var(-
 .wps li.poi .name { color: var(--gold); font-weight: 600; }
 .wps li.poi .dot { display: grid; place-items: center; width: 18px; height: 18px; border: 0; background: var(--gold); color: #6d1218; font-size: 11px; font-weight: 700; }
 .wps li.poi.passed .dot { background: var(--muted); }
-.info { margin-left: 6px; font-size: 12px; border: 1px solid var(--line); background: var(--panel-2); color: var(--muted); border-radius: 99px; padding: 2px 8px; vertical-align: 2px; }
+button.info { margin-left: 6px; font-size: 12px; border: 1px solid var(--line); background: var(--panel-2); color: var(--muted); border-radius: 99px; padding: 2px 8px; vertical-align: 2px; }
 
 /* Ficha ampliada */
 .poi-modal { position: fixed; inset: 0; z-index: 2000; background: rgba(10,6,8,.6); display: flex; align-items: flex-end; justify-content: center; }
@@ -152,3 +151,18 @@ select { background: var(--panel-2); color: var(--text); border: 1px solid var(-
 .inst-steps b { color: var(--gold); }
 .ios-share { display: inline-block; padding: 0 6px; border: 1px solid var(--line); border-radius: 6px; }
 .inst-later { background: none; border: 0; color: var(--muted); font: inherit; padding: 10px; margin-top: 4px; }
+
+/* Todas las procesiones */
+.all-chip { border: 1px solid var(--gold); color: var(--gold); background: transparent; padding: 8px 11px; }
+.all-chip:not([hidden]) + .escudo { display: none; }
+.all-chip:not([hidden]) ~ .inst-chip { display: none; } /* deja sitio al nombre */
+body.overview .legend, body.overview #btn-me, body.overview .now, body.overview .list-head, body.overview .wps, body.overview .foot > .hint { display: none; }
+.ov-list { display: grid; gap: 8px; margin: 10px 0 14px; }
+.ov-card { display: flex; align-items: center; gap: 12px; width: 100%; padding: 12px; text-align: left; border: 1px solid var(--line); border-radius: 12px; background: var(--panel-2); }
+.ov-card > i { flex: none; align-self: stretch; width: 6px; border-radius: 3px; }
+.ov-main { flex: 1; min-width: 0; display: grid; gap: 3px; }
+.ov-main b { font-family: Georgia, serif; font-size: 16px; }
+.ov-main small { font-size: 13px; color: var(--muted); }
+.ov-main .ov-notice { color: var(--gold); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ov-card .chip:not(.live):not(.lost) { background: var(--panel); }
+.ov-tip { font-weight: 600; }

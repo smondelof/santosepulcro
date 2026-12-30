@@ -82,6 +82,10 @@ export function meta(v: any, prev: Meta): Meta {
     if (!STATUSES.includes(v.status)) throw new BadRequest(`status: ${STATUSES.join(", ")}`);
     out.status = v.status;
   }
+  if (v?.hidden !== undefined) {
+    if (typeof v.hidden !== "boolean") throw new BadRequest("hidden no válido");
+    out.hidden = v.hidden || undefined;
+  }
   return out;
 }
 

@@ -1,14 +1,17 @@
 import { Procession, type Env } from "./procession.ts";
+import { memo, summarize, type Summary } from "../src/summary.ts";
 import * as V from "../src/validate.ts";
 
 export { Procession };
 
 const INDEX = "__index";
+let overview: (() => Promise<Summary[]>) | null = null;
 
 /**
  * API
  *  Público
- *   GET  /api/processions               lista y procesión activa
+ *   GET  /api/processions               lista de procesiones (también las ocultas)
+ *   GET  /api/overview                  resumen en directo de todas las procesiones visibles
  *   GET  /api/p/:id/state               estado actual (posición, avance, horarios, avisos)
  *   GET  /api/p/:id/route               trazado y puntos destacados
  *   GET  /api/p/:id/track               rastro recorrido [[ts,lat,lon],...]
@@ -16,12 +19,11 @@ const INDEX = "__index";
  *  Emisor (Authorization: Bearer EMITTER_TOKEN)
  *   POST /api/p/:id/positions           una posición o un lote [{lat,lon,ts,acc,...}]
  *  Administración (Authorization: Bearer ADMIN_TOKEN)
- *   PUT    /api/p/:id/meta              {name, startsAt, status}
+ *   PUT    /api/p/:id/meta              {name, startsAt, status, hidden}
  *   PUT    /api/p/:id/route             {path:[{lat,lon}], waypoints:[{id,name,lat,lon,scheduled}]}
  *   POST   /api/p/:id/notices           {text, level}
  *   DELETE /api/p/:id/notices/:nid
  *   POST   /api/p/:id/reset             borra el rastro GPS
- *   PUT    /api/active                  {id} o {id:null}
  */
 export default {
   async fetch(req: Request, env: Env): Promise<Response> {
@@ -69,7 +71,15 @@ async function route(req: Request, env: Env): Promise<Response> {
   const index = env.PROCESSION.get(env.PROCESSION.idFromName(INDEX));
 
   if (parts[1] === "processions" && parts.length === 2 && m === "GET") {
-    return json(await index.indexGet(), 200, { "Cache-Control": "public, max-age=15" });
+    return json({ list: await index.indexGet() }, 200, { "Cache-Control": "public, max-age=15" });
+  }
+  if (parts[1] === "overview" && parts.length === 2 && m === "GET") {
+    overview ??= memo(async () => {
+      const ns = env.PROCESSION;
+      const list = (await ns.get(ns.idFromName(INDEX)).indexGet()).filter((p) => !p.hidden);
+      return Promise.all(list.map(async (p) => summarize(p.id, await ns.get(ns.idFromName(p.id)).getState())));
+    });
+    return json({ list: await overview(), serverTime: Date.now() }, 200, { "Cache-Control": "no-store" });
   }
 
   if (parts[1] === "emitter-check" && parts.length === 2 && m === "GET") {
@@ -79,15 +89,6 @@ async function route(req: Request, env: Env): Promise<Response> {
   if (parts[1] === "admin-check" && parts.length === 2 && m === "GET") {
     auth(req, env.ADMIN_TOKEN);
     return json({ ok: true });
-  }
-
-  if (parts[1] === "active" && parts.length === 2 && m === "PUT") {
-    auth(req, env.ADMIN_TOKEN);
-    const body = await readJson(req);
-    const id = body?.id ?? null;
-    if (id !== null && (typeof id !== "string" || !V.ID_RE.test(id))) throw new V.BadRequest("id no válido");
-    await index.indexSetActive(id);
-    return json({ ok: true, active: id });
   }
 
   if (parts[1] !== "p" || !parts[2]) throw new HttpError(404, "No encontrado");
@@ -119,7 +120,7 @@ async function route(req: Request, env: Env): Promise<Response> {
       auth(req, env.ADMIN_TOKEN);
       await stub.init(id);
       const meta = await stub.setMeta(await readJson(req));
-      await index.indexUpsert({ id, name: meta.name, status: meta.status, startsAt: meta.startsAt });
+      await index.indexUpsert({ id, name: meta.name, status: meta.status, startsAt: meta.startsAt, hidden: meta.hidden });
       return json(meta);
     }
     case "PUT route":

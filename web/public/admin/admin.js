@@ -9,7 +9,7 @@
     set: (k, v) => { try { v === null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch {} },
   };
   let token = store.get('ss-admin') || '';
-  let index = { active: null, list: [] };
+  let index = { list: [] };
   let pid = null, meta = null;
 
   function toast(msg, bad = false) {
@@ -53,7 +53,7 @@
     $('plist').innerHTML = index.list.length ? index.list.map((p) => `
       <button class="pitem${p.id === pid ? ' on' : ''}" data-id="${esc(p.id)}">
         <span class="n">${esc(p.name)}</span>
-        ${p.id === index.active ? '<span class="badge act">En la web</span>' : ''}
+        ${p.hidden ? '<span class="badge">Oculta</span>' : '<span class="badge act">En la web</span>'}
         <span class="badge${p.status === 'live' ? ' live' : ''}">${STATUS[p.status] || p.status}</span>
       </button>`).join('') : '<p class="hint">Todavía no hay procesiones. Crea la primera con «+ Nueva».</p>';
     $('plist').querySelectorAll('.pitem').forEach((b) => (b.onclick = run(() => select(b.dataset.id))));
@@ -67,7 +67,6 @@
     e.preventDefault();
     const id = $('np-id').value.trim();
     await api('PUT', `p/${id}/meta`, { name: $('np-name').value.trim(), status: 'scheduled' });
-    if (!index.active) await api('PUT', 'active', { id });
     $('newpf').reset(); $('newpf').hidden = true;
     await loadIndex(); await select(id);
     toast('Procesión creada');
@@ -80,7 +79,6 @@
       await api('PUT', `p/${p.id}/meta`, p.meta);
       await api('PUT', `p/${p.id}/route`, p.route);
     }
-    if (!index.active) await api('PUT', 'active', { id: data.procesiones[0].id });
     dirty = false;
     await loadIndex(); await select(data.procesiones[0].id);
     toast('Recorridos de Semana Santa cargados');
@@ -121,16 +119,13 @@
     $('m-desc').value = meta.description || '';
     status = meta.status;
     paintStatus();
-    $('m-active').checked = index.active === pid;
+    $('m-visible').checked = !meta.hidden;
   }
   function paintStatus() { document.querySelectorAll('#m-status button').forEach((b) => b.classList.toggle('on', b.dataset.s === status)); }
   document.querySelectorAll('#m-status button').forEach((b) => (b.onclick = () => { status = b.dataset.s; paintStatus(); }));
   $('m-save').onclick = run(async () => {
     const start = $('m-start').value;
-    meta = await api('PUT', `p/${pid}/meta`, { name: $('m-name').value.trim(), startsAt: start ? new Date(start).toISOString() : null, description: $('m-desc').value.trim() || null, status });
-    const wantActive = $('m-active').checked;
-    if (wantActive && index.active !== pid) await api('PUT', 'active', { id: pid });
-    if (!wantActive && index.active === pid) await api('PUT', 'active', { id: null });
+    meta = await api('PUT', `p/${pid}/meta`, { name: $('m-name').value.trim(), startsAt: start ? new Date(start).toISOString() : null, description: $('m-desc').value.trim() || null, status, hidden: !$('m-visible').checked });
     await loadIndex();
     toast('Datos guardados');
   });
@@ -359,7 +354,7 @@
     $('login').hidden = true; $('app').hidden = false; $('logout').hidden = false;
     await loadIndex();
     const last = store.get('ss-admin-p');
-    const first = index.list.find((p) => p.id === last) || index.list.find((p) => p.id === index.active) || index.list[0];
+    const first = index.list.find((p) => p.id === last) || index.list[0];
     if (first) await select(first.id);
   }
   if (token) api('GET', 'admin-check').then(start).catch(() => logout());
