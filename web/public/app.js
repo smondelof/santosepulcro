@@ -51,7 +51,7 @@
   // ---------- estado ----------
   let pid = new URLSearchParams(location.search).get('p');
   let state = null, route = null, cum = null, me = null, follow = true;
-  let ws = null, wsRetry = 0, pollTimer = null, currentWps = [];
+  let pollTimer = null, currentWps = [];
 
   // ---------- mapa ----------
   const map = L.map('map', { zoomControl: false, attributionControl: true }).setView([42.0096, -4.5288], 15);
@@ -116,7 +116,7 @@
   const longDate = (iso) => new Date(iso).toLocaleString('es-ES', { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit', timeZone: TZ });
 
   async function loadOverview() {
-    ovList = (await getJSON('overview')).list;
+    ovList = (await getLive('overview', 'overview', (d) => d.list.some(moving))).list;
     ovList.forEach((p) => { if (!ovItems.has(p.id)) ovItems.set(p.id, { color: COLORS[ovItems.size % COLORS.length] }); });
     $('btn-all').hidden = !pid || !ovList.some((p) => p.id !== pid);
     if (!pid) renderOverview();
@@ -197,7 +197,7 @@
   function go(id, push = true) {
     if (push) history.pushState(null, '', id ? `?p=${encodeURIComponent(id)}` : './');
     pid = id;
-    closeWS(); stopPolling();
+    stopPolling();
     state = route = cum = null; track = []; currentWps = [];
     routeLine.setLatLngs([]); planLine.setLatLngs([]); realLine.setLatLngs([]);
     wpLayer.clearLayers();
@@ -231,38 +231,44 @@
   window.addEventListener('popstate', () => go(new URLSearchParams(location.search).get('p'), false));
 
   // ---------- tiempo real ----------
-  function connectWS() {
-    closeWS();
-    const url = new URL(`p/${pid}/ws`, API);
-    url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:';
-    ws = new WebSocket(url);
-    ws.onopen = () => { wsRetry = 0; stopPolling(); };
-    ws.onmessage = (e) => {
-      if (e.data === 'pong') return;
-      const m = JSON.parse(e.data);
-      if (m.type === 'state') render(m.state);
-      else if (m.type === 'route') loadRoute().then(() => state && render(state));
-    };
-    ws.onclose = () => {
-      ws = null;
-      startPolling();
-      const wait = Math.min(30000, 1000 * 2 ** wsRetry++);
-      setTimeout(() => { if (!ws && pid && document.visibilityState === 'visible') connectWS(); }, wait);
-    };
+  // El servidor deja el estado en un archivo cada vez que cambia: leerlo no le cuesta nada.
+  // Si con la procesión en marcha se queda antiguo (emisor sin señal), se le pide que lo rehaga.
+  async function getLive(file, path, isMoving) {
+    const r = await fetch(`${API}live/${file}.json`, { cache: 'no-cache' }).catch(() => null);
+    if (r?.ok) {
+      const d = await r.json().catch(() => null);
+      const now = Date.parse(r.headers.get('Date')) || Date.now();
+      if (d && (!isMoving(d) || now - d.serverTime < 30000)) return d;
+    }
+    return getJSON(path);
   }
-  function closeWS() { if (ws) { ws.onclose = null; ws.close(); ws = null; } }
+  const getState = (id) => getLive(`p-${id}`, `p/${id}/state`, (s) => moving(s.meta));
+
+  function refresh() {
+    const id = pid;
+    return getState(id).then((s) => {
+      if (id !== pid) return;
+      const changed = state && s.routeVer !== state.routeVer;
+      render(s);
+      if (changed) return loadRoute().then(() => id === pid && render(s));
+    }).catch(() => {});
+  }
   function startPolling() {
-    if (pollTimer) return;
-    pollTimer = setInterval(() => getJSON(`p/${pid}/state`).then(render).catch(() => {}), 15000);
+    stopPolling();
+    const next = () => {
+      pollTimer = setTimeout(async () => {
+        const t = pollTimer;
+        if (document.visibilityState === 'visible') await refresh();
+        if (t === pollTimer) next(); // no se ha cambiado de vista mientras tanto
+      }, state && moving(state.meta) ? 6000 : 20000);
+    };
+    next();
   }
-  function stopPolling() { clearInterval(pollTimer); pollTimer = null; }
-  // Mantiene viva la conexión a través de proxies móviles.
-  setInterval(() => ws?.readyState === 1 && ws.send('ping'), 25000);
+  function stopPolling() { clearTimeout(pollTimer); pollTimer = null; }
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState !== 'visible') return;
     if (!pid) { loadOverview().catch(() => {}); return; }
-    getJSON(`p/${pid}/state`).then(render).catch(() => {});
-    if (!ws) connectWS();
+    refresh();
   });
 
   // ---------- pintado ----------
@@ -590,11 +596,11 @@
     try {
       await loadRoute();
       if (id !== pid) return;
-      render(await getJSON(`p/${id}/state`));
+      render(await getState(id));
     } catch {
       if (id === pid) $('now').innerHTML = '<span class="big">Sin conexión. Reintentando…</span>';
     }
-    if (id === pid) connectWS();
+    if (id === pid) startPolling();
   }
   // El QR puede llevar a una procesión concreta (?p=). Si solo hay una publicada, se abre directamente.
   (async () => {

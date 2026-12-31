@@ -7,7 +7,8 @@ Seguimiento en tiempo real del recorrido de las procesiones de la Cofradía Peni
 | Web pública instalable (PWA) | `web/public/` | `/` |
 | Cartel con código QR | `web/public/qr.html` | `/qr.html` |
 | Panel de administración | `web/public/admin/` | `/admin/` |
-| Servidor (Cloudflare Workers; alternativa Deno Deploy) | `server/` | `/api/…` |
+| Servidor para santosepulcro.com (PHP + SQLite) | `php/` | `/api/…` |
+| Servidor anterior (Cloudflare Workers, Deno Deploy) | `server/` | `/api/…` |
 | App Android emisora de GPS | `android/` | [Descargar APK](https://github.com/smondelof/santosepulcro/releases/tag/emisor) |
 
 ## Cómo se usa
@@ -23,7 +24,11 @@ Seguimiento en tiempo real del recorrido de las procesiones de la Cofradía Peni
    se configuran los tiempos (antes de la salida, estado cada cierto rato, cercanía a los puntos y cambios de estado).
    Los avisos propios se envían desde el panel o desde la app del emisor. En iPhone hay que instalar antes la web (iOS 16.4 o posterior).
 
-## Publicar en Cloudflare
+## Publicar en santosepulcro.com
+
+Instrucciones en [`php/README.md`](php/README.md).
+
+## Publicar en Cloudflare (anterior)
 
 1. *Workers y Pages* → *Crear* → **Importar un repositorio** → `santosepulcro`.
 2. Deja la configuración que detecta (`wrangler.toml` en la raíz) y pulsa *Desplegar*.

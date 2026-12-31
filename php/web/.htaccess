@@ -1,0 +1,10 @@
+# Carpeta de la web de seguimiento. No afecta al resto de santosepulcro.com.
+Options -Indexes
+DirectoryIndex index.html
+AddType application/manifest+json .webmanifest
+<IfModule mod_headers.c>
+  # La web comprueba siempre si hay versión nueva.
+  <FilesMatch "\.(html|js|css|webmanifest)$">
+    Header set Cache-Control "no-cache"
+  </FilesMatch>
+</IfModule>

@@ -1,0 +1,25 @@
+name: Servidor PHP
+
+on:
+  push:
+    branches: [main]
+    paths: ["php/**", "web/**", ".github/workflows/php.yml"]
+  pull_request:
+    paths: ["php/**", "web/**", ".github/workflows/php.yml"]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Pruebas
+        run: php php/test/test.php
+      - name: Preparar la carpeta para subir
+        run: ./php/build.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: procesion
+          path: dist/procesion.zip
