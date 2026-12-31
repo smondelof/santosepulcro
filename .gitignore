@@ -8,3 +8,6 @@ dist/
 *.kv
 *.kv-*
 .dev.vars
+php/api/config.php
+php/api/datos/
+php/api/live/

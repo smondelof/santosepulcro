@@ -1,0 +1,32 @@
+Options -Indexes
+DirectoryIndex index.php
+RewriteEngine On
+
+# Apache no pasa a PHP la cabecera Authorization si no se indica.
+RewriteRule .* - [E=HTTP_AUTHORIZATION:%{HTTP:Authorization}]
+
+# Código y claves: nunca accesibles desde fuera.
+RewriteRule ^((lib|datos)(/|$)|config) - [F,L]
+
+# Las fotos son archivos: las sirve Apache sin pasar por PHP.
+RewriteCond %{REQUEST_METHOD} ^(GET|HEAD)$
+RewriteCond %{QUERY_STRING} (^|&)thumb
+RewriteRule ^p/([a-z0-9-]+)/photos/([a-z0-9-]+)$ live/photos/$1/$2.t.jpg [L]
+RewriteCond %{REQUEST_METHOD} ^(GET|HEAD)$
+RewriteRule ^p/([a-z0-9-]+)/photos/([a-z0-9-]+)$ live/photos/$1/$2.jpg [L]
+
+RewriteCond %{REQUEST_FILENAME} !-f
+RewriteRule ^ index.php [L]
+
+<IfModule mod_headers.c>
+  Header set X-Content-Type-Options nosniff
+  <FilesMatch "\.json$">
+    Header set Cache-Control "no-cache"
+  </FilesMatch>
+  <FilesMatch "\.jpg$">
+    Header set Cache-Control "public, max-age=86400"
+  </FilesMatch>
+</IfModule>
+<IfModule mod_deflate.c>
+  AddOutputFilterByType DEFLATE application/json
+</IfModule>
